@@ -717,9 +717,10 @@ async fn start_and_register_all(conn: &glide::GlideClient, config: &CaptainConfi
                 }
                 used_ports.insert(p);
                 let sem = sem.clone();
+                let task_conn = conn.clone();
                 let task = tokio::spawn(async move {
                     let _permit = sem.acquire().await.ok()?;
-                    match crate::supervisor::spawn_no_db(&svc, &entry_clone, p).await {
+                    match crate::supervisor::spawn_no_db(&task_conn, &svc, &entry_clone, p).await {
                         Ok(pid) => {
                             tracing::info!(service = %svc, port = p, pid, "started service");
                             Some(SpawnedService {
@@ -736,7 +737,7 @@ async fn start_and_register_all(conn: &glide::GlideClient, config: &CaptainConfi
                     }
                 });
                 if let Ok(Some(s)) = task.await {
-                    register_spawned(conn, config, &s).await;
+                    register_spawned(&conn, config, &s).await;
                     // D6: track for the tier gate.
                     tier_spawned.push((s.service_type.clone(), s.local_port));
                     count += 1;
@@ -748,9 +749,10 @@ async fn start_and_register_all(conn: &glide::GlideClient, config: &CaptainConfi
         used_ports.insert(port);
 
         let sem = sem.clone();
+        let task_conn = conn.clone();
         let task = tokio::spawn(async move {
             let _permit = sem.acquire().await.ok()?;
-            match crate::supervisor::spawn_no_db(&svc, &entry_clone, port).await {
+            match crate::supervisor::spawn_no_db(&task_conn, &svc, &entry_clone, port).await {
                 Ok(pid) => {
                     tracing::info!(service = %svc, port, pid, "started service");
                     Some(SpawnedService {
@@ -767,7 +769,7 @@ async fn start_and_register_all(conn: &glide::GlideClient, config: &CaptainConfi
             }
         });
         if let Ok(Some(s)) = task.await {
-            register_spawned(conn, config, &s).await;
+            register_spawned(&conn, config, &s).await;
             // D6: track for the tier gate.
             tier_spawned.push((s.service_type.clone(), s.local_port));
             count += 1;

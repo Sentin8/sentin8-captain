@@ -1756,7 +1756,10 @@ pub(crate) async fn spawn_one_service(
         p
     };
 
-    let mut cmd = entry.spawn_command(port);
+    let mut cmd = entry
+        .spawn_command(conn, port)
+        .await
+        .map_err(|e| format!("spawn {service_type}: {e}"))?;
     let child = cmd
         .spawn()
         .map_err(|e| format!("spawn {service_type}: {e}"))?;

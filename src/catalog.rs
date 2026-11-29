@@ -23,7 +23,7 @@ pub struct ServiceCatalogEntry {
     /// The binary.
     pub binary: String,
     /// Full resolved path to the binary (set at add-catalog time by
-    /// searching SENTIN8_CAPTAIN_BINARY_PREFIX). When non-empty,
+    /// enrollment). When non-empty,
     /// spawn_command uses this directly instead of searching the
     /// global prefix. This allows each service to remember where its
     /// binary lives without a growing colon-separated env var.
@@ -246,34 +246,81 @@ fn port_env_parts(service_type: &str) -> (String, bool) {
 
 impl ServiceCatalogEntry {
     /// Build the full `tokio::process::Command` argv for an instance on the
-    /// given port. In dev we launch via `cargo run --bin <binary>` so the
-    /// freshly built binary is used; in release (when
-    /// `SENTIN8_CAPTAIN_BINARY_PREFIX` points at a bin dir) we exec the binary
-    /// directly.
-    /// Spawn command.
-    pub fn spawn_command(&self, local_port: u16) -> tokio::process::Command {
+    /// given port, resolving the executable from the enrollment-recorded
+    /// `captain:binary:{service_type}` key.
+    /// Resolve this service's executable for spawn (BINPATH-1).
+    ///
+    /// The binary path is REGISTRATION data: `vertical enroll` resolved
+    /// it and wrote `captain:binary:{service_type}` (captain DESIGN
+    /// §2.0, invariant BIN-1/BIN-2). The captain never searches the
+    /// filesystem and never guesses - a missing key fails the spawn
+    /// with an error naming the service and the enroll fix (BIN-4).
+    /// Synchronous by necessity: `spawn_command` builds the argv, and
+    /// the spawn path is already inside the runtime's control flow.
+    pub async fn resolve_binary_path(&self, conn: &glide::GlideClient) -> Result<std::path::PathBuf, String> {
+        let key = format!("captain:binary:{}", self.service_type);
+        let val: Option<String> = glide::cmd("GET")
+            .arg(&key)
+            .query_async(conn)
+            .await
+            .map_err(|e| format!("read {key}: {e}"))?;
+        match val {
+            Some(p) if !p.trim().is_empty() => Ok(std::path::PathBuf::from(p)),
+            _ => Err(format!(
+                "service '{}' has no registered binary path (key '{}' empty) - \
+                 run `vertical enroll` for its vertical; the captain never \
+                 searches (BINPATH-1)",
+                self.service_type, key
+            )),
+        }
+    }
+    /// Build the full `tokio::process::Command` argv for an instance on the
+    /// given port, resolving the executable from the enrollment-recorded
+    /// `captain:binary:{service_type}` key (BINPATH-1).
+    ///
+    /// # Errors
+    /// Returns a per-service error naming the service and the enroll fix
+    /// when the registration key is missing or empty - the captain never
+    /// searches for a binary (invariant BIN-1/BIN-4).
+    pub async fn spawn_command(
+        &self,
+        conn: &glide::GlideClient,
+        local_port: u16,
+    ) -> Result<tokio::process::Command, String> {
         // Flutter web apps: spawn the Rust static-server binary, which
         // terminates TLS via sentin8-tls and serves the web build - so proxy
         // can pipe raw TLS to it like any Rust service (no L7 proxying).
         // Detected by non-empty web_root (replaces the old is_app flag).
+        // BINPATH-1: the static server resolves through the same
+        // registration key as every service - no env-var search, no
+        // cargo-run fallback.
         if !self.web_root.is_empty() {
             let web_root = &self.web_root;
-            let prefix = std::env::var("SENTIN8_CAPTAIN_BINARY_PREFIX").ok();
-            let mut c = if let Some(dir) = prefix {
-                let path = std::path::Path::new(&dir).join("sentin8-web");
-                tokio::process::Command::new(path)
-            } else {
-                let mut c = tokio::process::Command::new("cargo");
-                c.arg("run").arg("--quiet").arg("--bin").arg("sentin8-web");
-                c
-            };
+            // The static server is registered under the platform web
+            // service's identity; the key was written by its enroll.
+            let web_key = "captain:binary:sentin8:web";
+            let web_path: Option<String> = glide::cmd("GET")
+                .arg(web_key)
+                .query_async(conn)
+                .await
+                .map_err(|e| format!("read {web_key}: {e}"))?;
+            let web_path = web_path
+                .filter(|p| !p.trim().is_empty())
+                .ok_or_else(|| {
+                    format!(
+                        "sentin8:web static server has no registered binary \
+                         path ({web_key}) - run `vertical enroll` for the \
+                         platform; the captain never searches (BINPATH-1)"
+                    )
+                })?;
+            let mut c = tokio::process::Command::new(&web_path);
             c.arg("--web-root")
                 .arg(web_root)
                 .arg("--port")
                 .arg(local_port.to_string());
             // Pass the compile-time build hash so the static server reports
             // the same build as captain without shelling out to git at runtime.
-            return c;
+            return Ok(c);
         }
 
         // If this entry has a resolved binary_path (set by add-catalog),
@@ -421,31 +468,19 @@ impl ServiceCatalogEntry {
             cmd.stdin(std::process::Stdio::null());
             #[cfg(unix)]
             cmd.process_group(0);
-            return cmd;
+            return Ok(cmd);
         }
 
-        let prefix = std::env::var("SENTIN8_CAPTAIN_BINARY_PREFIX").ok();
-        let mut cmd = if let Some(dirs) = prefix {
-            // Release: exec the binary directly from `dir/<binary>`.
-            // Supports colon-separated prefixes (e.g.
-            // `sentin8/target/release:bank8/target/release:hotel8/target/release`)
-            // so captain can find binaries from multiple Cargo workspaces.
-            let binary_path = dirs
-                .split(':')
-                .map(|d| std::path::Path::new(d).join(&self.binary))
-                .find(|p| p.is_file())
-                .unwrap_or_else(|| {
-                    // Fallback: first prefix dir (will fail with a clear error).
-                    std::path::Path::new(dirs.split(':').next().unwrap_or("")).join(&self.binary)
-                });
-
-            tokio::process::Command::new(binary_path)
-        } else {
-            // Dev: `cargo run --quiet --bin <binary>`.
-            let mut c = tokio::process::Command::new("cargo");
-            c.arg("run").arg("--quiet").arg("--bin").arg(&self.binary);
-            c
-        };
+        // BINPATH-1: no env-var search and no cargo-run fallback. The
+        // path comes from `captain:binary:{service_type}` - enrollment
+        // resolved it (invariant BIN-1); an empty/missing key is a hard
+        // error naming the service and the enroll fix (BIN-4). The web
+        // branch above resolved `sentin8-web` through the same key.
+        let binary = self
+            .resolve_binary_path(conn)
+            .await
+            .map_err(|e| format!("spawn {}: {e}", self.service_type))?;
+        let mut cmd = tokio::process::Command::new(&binary);
         // Set the service port env var (e.g. SENTIN8_AUTH_PORT=3124). Workers
         // get a *_W_PORT env var (e.g. BANK8_PAYMENTS_W_PORT=8024) - the
         // worker binary reads this to bind its /v1/health endpoint.
@@ -614,7 +649,7 @@ impl ServiceCatalogEntry {
         #[cfg(unix)]
         cmd.process_group(0);
 
-        cmd
+        Ok(cmd)
     }
 }
 

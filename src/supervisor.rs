@@ -249,7 +249,10 @@ pub async fn spawn(
     local_port: u16,
     carried_restarts: Option<i32>,
 ) -> Result<u32, anyhow::Error> {
-    let mut cmd = entry.spawn_command(local_port);
+    let mut cmd = entry
+        .spawn_command(conn, local_port)
+        .await
+        .map_err(anyhow::Error::msg)?;
     let child = cmd.spawn()?;
     let pid = child
         .id()
@@ -299,11 +302,15 @@ pub async fn spawn(
 /// (via `reconcile_spawned`).
 /// Spawn no DB.
 pub async fn spawn_no_db(
+    conn: &glide::GlideClient,
     _service_type: &str,
     entry: &ServiceCatalogEntry,
     local_port: u16,
 ) -> Result<u32, anyhow::Error> {
-    let mut cmd = entry.spawn_command(local_port);
+    let mut cmd = entry
+        .spawn_command(conn, local_port)
+        .await
+        .map_err(anyhow::Error::msg)?;
     let child = cmd.spawn()?;
     let pid = child
         .id()

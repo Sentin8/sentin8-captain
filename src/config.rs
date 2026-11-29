@@ -497,7 +497,7 @@ pub fn default_catalog() -> HashMap<String, ServiceCatalogEntry> {
     // Platform push fan-out (web-push / device delivery). Tier 3 like every
     // other platform middleware service: no fixed port, no placement pin,
     // no singleton, resolved through the standard
-    // `SENTIN8_CAPTAIN_BINARY_PREFIX` search.
+    // filesystem search (BINPATH-1).
     //
     // This entry MUST exist. Without it `sentin8:push` was absent from the
     // catalog entirely, so the captain could not resolve it by binary name.
@@ -594,7 +594,7 @@ mod tests {
         // Ordinary service: resolved by prefix search, not a pinned path.
         assert!(
             push.binary_path.is_empty(),
-            "push must resolve through SENTIN8_CAPTAIN_BINARY_PREFIX like every peer"
+            "push must carry a registered binary path like every peer"
         );
         assert!(!push.singleton, "push gains no singleton constraint");
         assert!(push.placement.is_empty(), "push gains no placement pin");
