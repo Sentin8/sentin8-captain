@@ -3,11 +3,11 @@
 // SPDX-FileCopyrightText: Copyright Contributors to the Sentin8:Captain
 // SPDX-License-Identifier: Apache-2.0
 
-//! Sentin8:Captain Admin UI handlers - RFW definitions for the Dash.
+//! Sentin8:Captain Admin UI handlers - SDUI definitions for the Dash.
 //!
 //! Served from `GET /v1/admin/ui/{page}` (page definitions), `GET
 //! /v1/admin/{resource}` (data rows), and `POST /v1/admin/...` (row actions),
-//! rendered by Sentin8:Dash at runtime (RFW - the dash has zero compile-time
+//! rendered by Sentin8:Dash at runtime (SDUI - the dash has zero compile-time
 //! knowledge of these pages). The autoscaler overview page surfaces the
 //! machine auto-provisioning state and the manual-profile
 //! pending-approval queue with inline approve/reject row actions.
@@ -26,16 +26,16 @@ use axum::{
     http::HeaderMap,
     Json,
 };
-use sentin8::rfw::widget::{
-    ButtonType, RemoteWidget, TextAlign, WidgetButton, WidgetCard, WidgetDataTable,
+use sentin8::sdui::widget::{
+    ButtonType, SduiWidget, TextAlign, WidgetButton, WidgetCard, WidgetDataTable,
     WidgetDataTableColumn, WidgetText, WidgetTextType,
 };
-use sentin8::rfw::{page::AdminPage, AdminUiResponse};
+use sentin8::sdui::{page::AdminPage, AdminUiResponse};
 
 use crate::handlers::AppState;
 use crate::provision;
 
-/// `GET /v1/admin/ui/{page}` - returns the RFW page definition as JSON.
+/// `GET /v1/admin/ui/{page}` - returns the SDUI page definition as JSON.
 ///
 /// Pages:
 /// - `overview` - autoscaler state cards (profile, backend, fleet,
@@ -47,7 +47,7 @@ pub async fn get_admin_ui(
     Path(page): Path<String>,
 ) -> Result<Json<AdminUiResponse>, (axum::http::StatusCode, String)> {
     // Step 5 - Shield decides. Same gate as every other
-    // management endpoint - the RFW surface exposes the same approve action
+    // management endpoint - the SDUI surface exposes the same approve action
     // the HTTP API does, so it must not be weaker.
     crate::handlers::require_captain_policy(&state, &headers).await?;
     crate::handlers::require_captain_policy(&state, &headers).await?;
@@ -248,11 +248,11 @@ async fn execute_decision(
 
 // ── Helpers (same pattern as acme/db admin_ui.rs) ─────────────────────
 
-fn card(title: &str, body: &str) -> RemoteWidget {
-    RemoteWidget::Card(WidgetCard {
+fn card(title: &str, body: &str) -> SduiWidget {
+    SduiWidget::Card(WidgetCard {
         title: Some(title.into()),
         subtitle: None,
-        children: vec![RemoteWidget::Text(WidgetText {
+        children: vec![SduiWidget::Text(WidgetText {
             text: body.into(),
             text_type: WidgetTextType::Body,
             align: TextAlign::Left,
@@ -276,8 +276,8 @@ fn table_with_actions(
     columns: Vec<WidgetDataTableColumn>,
     endpoint: &str,
     row_actions: Vec<WidgetButton>,
-) -> RemoteWidget {
-    RemoteWidget::DataTable(WidgetDataTable {
+) -> SduiWidget {
+    SduiWidget::DataTable(WidgetDataTable {
         columns,
         data_endpoint: endpoint.into(),
         sortable: true,

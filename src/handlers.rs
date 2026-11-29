@@ -65,7 +65,7 @@ pub struct AppState {
 /// the header therefore *is* the authorization - no Bearer token needed.
 ///
 /// `pub(crate)` so the admin-UI surface (`crate::admin_ui`) reuses the same
-/// gate - the RFW pages expose the same approve action the HTTP API does
+/// gate - the SDUI pages expose the same approve action the HTTP API does
 /// and must not be a weaker path.
 pub(crate) async fn require_captain_policy(
     state: &AppState,
@@ -1508,7 +1508,7 @@ pub async fn list_catalog(
 /// : every service captain gave up on after MAX_RESTARTS and
 /// has not yet recovered. Consumed by `captain services` (the
 /// "manual intervention required" list printed after the instance
-/// table) and by the RFW surfaces. The alert record is cleared
+/// table) and by the SDUI surfaces. The alert record is cleared
 /// automatically when a (re)spawned instance reaches `Active` - this
 /// endpoint always reflects the CURRENT give-up set, never history.
 pub async fn list_alerts(

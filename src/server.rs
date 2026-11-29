@@ -205,7 +205,7 @@ pub async fn serve(
             "/v1/captain/autoscaler/approve",
             post(handlers::autoscaler_approve),
         )
-        // Admin UI (RFW) - rendered by the dash at runtime. The
+        // Admin UI (SDUI) - rendered by the dash at runtime. The
         // approve/reject row-action endpoints expose the same Shield-gated
         // decision path as the HTTP API.
         .route("/v1/admin/ui/{*page}", get(crate::admin_ui::get_admin_ui))
