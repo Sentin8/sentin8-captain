@@ -31,7 +31,7 @@ Every backend module MUST:
 3. On `deprovision`: destroy the machine holding `target_ip` (captain
    already made the best-effort graceful-leave call before applying).
 
-Rust never SSHes; bring-up is provider-native (user-data, cloud-init,
+The bring-up never SSHes; bring-up is provider-native (user-data, cloud-init,
 container entrypoint). Credentials stay in the provider's own env vars.
 
 ## Backends
