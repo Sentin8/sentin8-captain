@@ -391,7 +391,6 @@ pub fn default_catalog() -> HashMap<String, ServiceCatalogEntry> {
         upgrade_stop_first: false,
         extra_env: Default::default(),
         database_env_vars: Vec::new(),
-        env_vars: Vec::new(),
         placement: String::new(),
         singleton: false,
         web_root: String::new(),
@@ -413,7 +412,6 @@ pub fn default_catalog() -> HashMap<String, ServiceCatalogEntry> {
             upgrade_stop_first: false,
             extra_env: Default::default(),
             database_env_vars: Vec::new(),
-            env_vars: Vec::new(),
             // One captain per machine is the machine lock's job; the
             // singleton flag mirrors it for the fleet view (§11.3).
             placement: String::new(),
@@ -435,7 +433,6 @@ pub fn default_catalog() -> HashMap<String, ServiceCatalogEntry> {
             upgrade_stop_first: false,
             extra_env: Default::default(),
             database_env_vars: Vec::new(),
-            env_vars: Vec::new(),
             // (DESIGN §11.3): the CA plane must never fork -
             // exactly one acme instance for the whole fleet. The placement
             // gate refuses any second spawn on any machine.
@@ -470,7 +467,6 @@ pub fn default_catalog() -> HashMap<String, ServiceCatalogEntry> {
             upgrade_stop_first: false,
             extra_env: Default::default(),
             database_env_vars: Vec::new(),
-            env_vars: Vec::new(),
             // (DESIGN §11.3): the ingress is pinned to the operator's
             // edge machine (`SENTIN8_CAPTAIN_EDGE_IP` on that host) and is a
             // fleet singleton - one :443 data plane.

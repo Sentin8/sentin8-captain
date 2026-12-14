@@ -85,17 +85,6 @@ pub struct ServiceCatalogEntry {
     #[serde(default)]
     /// The database env vars.
     pub database_env_vars: Vec<String>,
-    /// Further environment-variable NAMES this service consumes (the same
-    /// contract as `database_env_vars`, for anything that is not a DSN).
-    /// Captain propagates the operator-set values of exactly these names
-    /// from its own environment to the spawned process. The catalog holds
-    /// NAMES only: a value never comes from it, so a secret stays in the
-    /// operator's environment and out of a tracked file. This is how a
-    /// vertical's own key reaches its service without the platform knowing
-    /// the vertical's names (zero compile-time vertical knowledge).
-    #[serde(default)]
-    /// The forwarded env vars.
-    pub env_vars: Vec<String>,
     /// Web root directory for Flutter apps (relative to CWD).
     /// When non-empty, the service is treated as a Flutter web app
     /// and spawned via the static-server binary. This replaces `is_app`.
@@ -268,10 +257,7 @@ impl ServiceCatalogEntry {
     /// with an error naming the service and the enroll fix (BIN-4).
     /// Synchronous by necessity: `spawn_command` builds the argv, and
     /// the spawn path is already inside the runtime's control flow.
-    pub async fn resolve_binary_path(
-        &self,
-        conn: &glide::GlideClient,
-    ) -> Result<std::path::PathBuf, String> {
+    pub async fn resolve_binary_path(&self, conn: &glide::GlideClient) -> Result<std::path::PathBuf, String> {
         let key = format!("captain:binary:{}", self.service_type);
         let val: Option<String> = glide::cmd("GET")
             .arg(&key)
@@ -318,13 +304,15 @@ impl ServiceCatalogEntry {
                 .query_async(conn)
                 .await
                 .map_err(|e| format!("read {web_key}: {e}"))?;
-            let web_path = web_path.filter(|p| !p.trim().is_empty()).ok_or_else(|| {
-                format!(
-                    "sentin8:web static server has no registered binary \
+            let web_path = web_path
+                .filter(|p| !p.trim().is_empty())
+                .ok_or_else(|| {
+                    format!(
+                        "sentin8:web static server has no registered binary \
                          path ({web_key}) - run `vertical enroll` for the \
                          platform; the captain never searches (BINPATH-1)"
-                )
-            })?;
+                    )
+                })?;
             let mut c = tokio::process::Command::new(&web_path);
             c.arg("--web-root")
                 .arg(web_root)
@@ -363,7 +351,7 @@ impl ServiceCatalogEntry {
             // propagates the operator-set values of these names so vertical DSNs
             // (e.g. BANK8_LEDGER_DATABASE_URL) reach the service without any
             // vertical name being hardcoded in captain.
-            for key in self.database_env_vars.iter().chain(self.env_vars.iter()) {
+            for key in &self.database_env_vars {
                 if let Ok(val) = std::env::var(key) {
                     if !val.trim().is_empty() {
                         cmd.env(key, val);
@@ -525,7 +513,7 @@ impl ServiceCatalogEntry {
             cmd.env(k, v);
         } // VDC §VDC.3: catalog-declared database-DSN env-var names - same
           // propagation as the binary_path branch (see the comment there).
-        for key in self.database_env_vars.iter().chain(self.env_vars.iter()) {
+        for key in &self.database_env_vars {
             if let Ok(val) = std::env::var(key) {
                 if !val.trim().is_empty() {
                     cmd.env(key, val);
@@ -695,42 +683,5 @@ mod tests {
             port_env_parts("bank8-payments-worker"),
             ("BANK8_PAYMENTS".to_string(), true)
         );
-    }
-
-    #[test]
-    fn catalog_declares_env_var_names_without_values() {
-        // A service declares which NAMES it consumes. The value is never in
-        // the catalog (it is a tracked file), so a key reaches the service
-        // from the operator's environment and nowhere else.
-        let json = r#"{
-            "service_type": "bank8:payments",
-            "binary": "bank8-payments",
-            "binary_path": "",
-            "database_env_vars": ["BANK8_PAYMENTS_DATABASE_URL"],
-            "env_vars": ["BANK8_PAYMENTS_CARD_PAN_KEY"]
-        }"#;
-        let entry: super::ServiceCatalogEntry = serde_json::from_str(json).unwrap();
-        assert_eq!(
-            entry.database_env_vars,
-            vec!["BANK8_PAYMENTS_DATABASE_URL".to_string()]
-        );
-        assert_eq!(
-            entry.env_vars,
-            vec!["BANK8_PAYMENTS_CARD_PAN_KEY".to_string()]
-        );
-        // Nothing in the entry holds a value for that name.
-        assert!(entry.extra_env.is_empty());
-    }
-
-    #[test]
-    fn catalog_without_the_field_forwards_no_extra_names() {
-        // An older catalog file still parses, and forwards nothing extra:
-        // existing deployments keep their exact behaviour.
-        let entry: super::ServiceCatalogEntry = serde_json::from_str(
-            r#"{"service_type":"sentin8:auth","binary":"sentin8-auth","binary_path":""}"#,
-        )
-        .unwrap();
-        assert!(entry.env_vars.is_empty());
-        assert!(entry.database_env_vars.is_empty());
     }
 }

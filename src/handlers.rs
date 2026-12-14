@@ -1206,7 +1206,6 @@ async fn run_upgrade(
             upgrade_stop_first: false,
             extra_env: Default::default(),
             database_env_vars: Vec::new(),
-            env_vars: Vec::new(),
             placement: String::new(),
             singleton: false,
             web_root: String::new(),
@@ -1646,15 +1645,6 @@ pub async fn merge_catalog(
                         }
                         if let Some(v) = obj.get("database_env_vars").and_then(|v| v.as_array()) {
                             merged.database_env_vars = v
-                                .iter()
-                                .filter_map(|x| x.as_str().map(String::from))
-                                .collect();
-                        }
-                        // The same contract for any other declared NAME (a
-                        // service's own key, for instance): the catalog says
-                        // which names to forward, never their values.
-                        if let Some(v) = obj.get("env_vars").and_then(|v| v.as_array()) {
-                            merged.env_vars = v
                                 .iter()
                                 .filter_map(|x| x.as_str().map(String::from))
                                 .collect();
@@ -2142,7 +2132,6 @@ mod readiness_tests {
             upgrade_stop_first: false,
             extra_env: Default::default(),
             database_env_vars: Vec::new(),
-            env_vars: Vec::new(),
             web_root: String::new(),
             placement: String::new(),
             singleton: false,
@@ -2150,10 +2139,7 @@ mod readiness_tests {
     }
 
     fn mk_catalog(types: &[&str]) -> HashMap<String, ServiceCatalogEntry> {
-        types
-            .iter()
-            .map(|t| (t.to_string(), catalog_entry(t)))
-            .collect()
+        types.iter().map(|t| (t.to_string(), catalog_entry(t))).collect()
     }
 
     #[test]
@@ -2178,8 +2164,7 @@ mod readiness_tests {
     fn scoped_totals_exclude_never_spawned_verticals() {
         // 19 scoped types: 18 Active + 1 crash-looped → 18/19, ONE pending.
         let cat = mk_catalog(&["sentin8:sign", "bank8:ledger", "sentin8:auth"]);
-        let allow: std::collections::HashSet<String> =
-            ["sentin8:sign".to_string(), "sentin8:auth".to_string()].into();
+        let allow: std::collections::HashSet<String> = ["sentin8:sign".to_string(), "sentin8:auth".to_string()].into();
         let set = readiness_accounting_types(Some(&allow), &cat);
         let active: HashMap<String, usize> = [("sentin8:auth".to_string(), 1usize)].into();
         let instances = vec![instance("sentin8:auth", 8003, "Active")];
