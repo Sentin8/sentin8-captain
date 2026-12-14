@@ -217,6 +217,7 @@ mod tests {
             upgrade_stop_first: false,
             extra_env: Default::default(),
             database_env_vars: Vec::new(),
+            env_vars: Vec::new(),
             placement: placement.into(),
             singleton,
             web_root: String::new(),

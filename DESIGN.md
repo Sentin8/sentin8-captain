@@ -245,6 +245,17 @@ fixed).
 
 Captain owns **no tables** - the durable state is Valkey:
 
+**A catalog entry declares environment NAMES, never values.** Two fields
+carry names a service consumes and captain forwards from its OWN
+environment at spawn: `database_env_vars` (DSN names) and `env_vars`
+(any other name, such as a vertical's own encryption key). A value is
+never read from the catalog - the catalog is a tracked file, so a key
+would sit in version control - and captain holds no vertical's name in
+code. Captain reads its environment when it starts, so a name added to
+the operator's environment afterwards reaches a service only after
+captain itself has been restarted through the group's `stop` and
+`start`. An entry that declares neither field behaves exactly as before.
+
 **Catalog and the boot-spawn filter.** Captain's catalog is always the FULL
 union: the built-in platform entries plus every external
 `SENTIN8_CAPTAIN_CATALOG_PATHS` entry. `SENTIN8_SERVICES` (comma-separated,
