@@ -1674,7 +1674,7 @@ pub async fn merge_catalog(
 /// Takes a list of service types. Finds them in the live catalog, spawns
 /// any that aren't already running.
 ///
-/// Request body: `{ "service_types": ["bank8-ledger", "bank8-payments", ...] }`
+/// Request body: `{ "service_types": ["example-ledger", "example-payments", ...] }`
 #[derive(Deserialize)]
 /// Request body for startservices.
 pub struct StartServicesRequest {

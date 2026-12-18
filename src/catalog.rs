@@ -67,7 +67,7 @@ pub struct ServiceCatalogEntry {
     pub upgrade_stop_first: bool,
     /// Extra environment variables passed to the spawned process
     /// (`{VAR: value}`). Vertical services use this to pin raw-protocol
-    /// listener ports (e.g. `EMAIL8_MTA_SMTP_PORT: "25"`) so every
+    /// listener ports (e.g. `EXAMPLE_MTA_SMTP_PORT: "25"`) so every
     /// instance of the service binds the same well-known ports.
     #[serde(default)]
     /// The extra env.
@@ -77,7 +77,7 @@ pub struct ServiceCatalogEntry {
     /// operator-set values of exactly these names from its own environment
     /// to the spawned process - values are never sourced from the catalog
     /// (secrets stay in the operator's env). Example for a vertical
-    /// service: `["BANK8_LEDGER_DATABASE_URL", "BANK8_TLS_DATABASE_URL"]`.
+    /// service: `["EXAMPLE_LEDGER_DATABASE_URL", "EXAMPLE_TLS_DATABASE_URL"]`.
     /// Platform `SENTIN8_*_DATABASE_URL` names are propagated
     /// unconditionally by the hardcoded allowlist; this field exists so
     /// vertical DSNs propagate WITHOUT hardcoding any vertical's name in
@@ -235,8 +235,8 @@ fn default_start_priority() -> i16 {
 /// Derive the upper-snake env-var slug + worker flag for a service identity.
 ///
 /// `(slug, is_worker)` where slug is the base identity in upper-snake form
-/// (`bank8:payments:worker` → `("BANK8_PAYMENTS", true)`; `bank8:ledger` →
-/// `("BANK8_LEDGER", false)`). The caller appends `_PORT` / `_W_PORT`.
+/// (`example:payments:worker` → `("EXAMPLE_PAYMENTS", true)`; `example:ledger` →
+/// `("EXAMPLE_LEDGER", false)`). The caller appends `_PORT` / `_W_PORT`.
 fn port_env_parts(service_type: &str) -> (String, bool) {
     let base = sentin8::config::service_base_type(service_type);
     let is_worker = sentin8::config::is_worker_service(service_type);
@@ -349,7 +349,7 @@ impl ServiceCatalogEntry {
             }
             // VDC §VDC.3: catalog-declared database-DSN env-var names. Captain
             // propagates the operator-set values of these names so vertical DSNs
-            // (e.g. BANK8_LEDGER_DATABASE_URL) reach the service without any
+            // (e.g. EXAMPLE_LEDGER_DATABASE_URL) reach the service without any
             // vertical name being hardcoded in captain.
             for key in &self.database_env_vars {
                 if let Ok(val) = std::env::var(key) {
@@ -482,15 +482,15 @@ impl ServiceCatalogEntry {
             .map_err(|e| format!("spawn {}: {e}", self.service_type))?;
         let mut cmd = tokio::process::Command::new(&binary);
         // Set the service port env var (e.g. SENTIN8_AUTH_PORT=3124). Workers
-        // get a *_W_PORT env var (e.g. BANK8_PAYMENTS_W_PORT=8024) - the
+        // get a *_W_PORT env var (e.g. EXAMPLE_PAYMENTS_W_PORT=8024) - the
         // worker binary reads this to bind its /v1/health endpoint.
         //
         // The env var name is derived from the service_type (colon identity,
         // ) by dropping the `:worker` segment
         // and mapping separators to underscores:
         // "sentin8:auth" → "SENTIN8_AUTH_PORT"
-        // "bank8:ledger" → "BANK8_LEDGER_PORT"
-        // "bank8:payments:worker" → "BANK8_PAYMENTS_W_PORT"
+        // "example:ledger" → "EXAMPLE_LEDGER_PORT"
+        // "example:payments:worker" → "EXAMPLE_PAYMENTS_W_PORT"
         let (svc_upper, is_worker) = port_env_parts(&self.service_type);
         let port_env = if is_worker {
             format!("{}_W_PORT", svc_upper)

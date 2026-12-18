@@ -920,7 +920,7 @@ struct AdoptedInstance {
 /// registered vertical services under a captain booted without
 /// --catalog-paths), derive it from the type itself - the vertical
 /// convention is `{workspace}::{leaf}` crates producing binaries named
-/// without the workspace prefix (`bank8:ledger` → `bank8-ledger`).
+/// without the workspace prefix (`example:ledger` → `example-ledger`).
 /// SELFUP-: a catalog-unknown type is adopt-eligible, never kill-eligible.
 pub(crate) fn expected_binary_for(
     service_type: &str,
@@ -979,7 +979,7 @@ fn listen_port_of(pid: u32) -> Option<u16> {
 /// whose process provably runs a different binary than the service type
 /// expects (catalog name, or derived `{type with ':' → '-'}` when the type
 /// is not in the catalog - a captain booted without vertical catalog paths
-/// must never kill a healthy bank8/hotel8 service just because the type is
+/// must never kill a healthy example/example service just because the type is
 /// unknown).
 async fn reconcile_existing(
     conn: &glide::GlideClient,

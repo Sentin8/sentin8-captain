@@ -89,12 +89,12 @@ pub struct HealthProbe {
 /// serves plain HTTP), the probe uses HTTP instead of HTTPS.
 ///
 /// `service_type` is the service identity (e.g. `sentin8:bus`,
-/// `hotel8:pms`, `bank8:payments:worker` - colon form). The SNI
+/// `example:pms`, `example:payments:worker` - colon form). The SNI
 /// hostname uses the DNS label: the identity is converted to its dash
 /// form and stripped of the `sentin8-` prefix for platform services
-/// (e.g. `sentin8:bus` → `bus`, `bank8:pms` → `bank8-pms`). Workers
+/// (e.g. `sentin8:bus` → `bus`, `example:pms` → `example-pms`). Workers
 /// keep their base identity's label + `-worker` suffix so they get a
-/// distinct SNI (`bank8:payments:worker` → `bank8-payments-worker`).
+/// distinct SNI (`example:payments:worker` → `example-payments-worker`).
 ///
 /// Process-lifetime cache of probe clients, keyed by
 /// `(use_http, sni_host, socket_addr, timeout_ms)`. Reusing one
@@ -117,9 +117,9 @@ pub async fn probe(
     let sentin8_domain =
         std::env::var("SENTIN8_DOMAIN").unwrap_or_else(|_| "local.sentin8.dev".to_string());
     // Derive the DNS label from the colon identity : convert to the
-    // dash form first (`bank8:payments:worker` → `bank8-payments-worker`),
+    // dash form first (`example:payments:worker` → `example-payments-worker`),
     // then strip the vertical prefix for sentin8 services
-    // ("sentin8-auth" → "auth", but "bank8-ledger" stays "bank8-ledger").
+    // ("sentin8-auth" → "auth", but "example-ledger" stays "example-ledger").
     let service_label = sentin8::config::service_dash_form(service_type);
     let service_label = service_label
         .strip_prefix("sentin8-")

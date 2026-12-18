@@ -139,8 +139,8 @@ impl CaptainConfig {
         // per-instance actions, placement, and remote spawn can name any
         // registered type at any time. Accepts the canonical colon
         // identity (`sentin8:auth`), the worker alias
-        // (`bank8:payments:w`), and legacy hyphen forms (`sentin8-auth`,
-        // `bank8-payments-worker`) - all canonicalized to the colon form.
+        // (`example:payments:w`), and legacy hyphen forms (`sentin8-auth`,
+        // `example-payments-worker`) - all canonicalized to the colon form.
         // Example: SENTIN8_SERVICES=sentin8:auth,sentin8:bff,sentin8:bus
         //
         // Boot scope default (DESIGN §3): when UNSET, boot
@@ -150,7 +150,7 @@ impl CaptainConfig {
         // fleet boot; the unset case is overwhelmingly a platform-group
         // `make start`, and silently spawning 100+ vertical services there
         // is the accident (live 2026-10-17: a boot without the pin started
-        // bank8/bill8/email8/exchange8/hotel8/trade8 alongside the core).
+        // every vertical's services alongside the core).
         let boot_allow = match env::var("SENTIN8_SERVICES") {
             Ok(managed) if managed.trim() == "all" => None,
             Ok(managed) => Some(
@@ -171,8 +171,8 @@ impl CaptainConfig {
         };
 
         // Load external service catalogs. Captain's built-in catalog only
-        // contains sentin8 platform services. External services (from bank8,
-        // hotel8, etc.) are registered via catalog.json files, pointed to by
+        // contains sentin8 platform services. External services (from example,
+        // example, etc.) are registered via catalog.json files, pointed to by
         // the SENTIN8_CAPTAIN_CATALOG_PATHS env var (comma-separated paths).
         //
         // This keeps sentin8 decoupled from verticals - captain doesn't know
@@ -326,9 +326,9 @@ impl CaptainConfig {
 /// `.md` ).
 ///
 /// Accepts:
-/// - Canonical: `sentin8:auth`, `bank8:ledger`, `bank8:payments:worker`
-/// - Worker alias: `bank8:payments:w` → `:worker`
-/// - Legacy hyphen: `sentin8-auth`, `bank8-payments-worker` (accepted for
+/// - Canonical: `sentin8:auth`, `example:ledger`, `example:payments:worker`
+/// - Worker alias: `example:payments:w` → `:worker`
+/// - Legacy hyphen: `sentin8-auth`, `example-payments-worker` (accepted for
 ///   operator muscle memory)
 ///
 /// Canonicalization delegates to `sentin8::config::canonical_service_type`.
