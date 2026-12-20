@@ -9,6 +9,9 @@
 
 ## 1. Scope & Context
 
+The boot catalog includes `sentin8:command`. Its binary path remains owned by
+runtime enrollment; Captain does not gain command-center domain knowledge.
+
 Sentin8:Captain is the fleet's process supervisor and cluster autoscaler:
 it spawns every service as a child process (own process group), registers
 each instance in the Valkey registry, samples CPU/memory/latency per tick,

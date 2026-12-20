@@ -13,6 +13,10 @@
 
 ## 1. Summary
 
+Captain's platform catalog recognizes Sentin8:Command as an enrolled platform
+service with a recorded binary path, standard health checks, and its own
+service identity.
+
 Sentin8:Captain is the platform's process supervisor. It spawns the
 service fleet from the captain catalog (tier order, health-gated -
 `SENTIN8_CAPTAIN_CATALOG_PATHS` composes per-repo `catalog.json`

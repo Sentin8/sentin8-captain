@@ -532,6 +532,10 @@ pub fn default_catalog() -> HashMap<String, ServiceCatalogEntry> {
         mk("sentin8:sign", "sentin8-sign", 30),
     );
     // Tier 4 - platform business services.
+    m.insert(
+        "sentin8:command".into(),
+        mk("sentin8:command", "sentin8-command", 40),
+    );
     m.insert("sentin8:app".into(), mk("sentin8:app", "sentin8-app", 40));
     // Tier 5 - BFF + web apps.
     m.insert("sentin8:bff".into(), mk("sentin8:bff", "sentin8-bff", 50));
