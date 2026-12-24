@@ -510,6 +510,14 @@ pub fn default_catalog() -> HashMap<String, ServiceCatalogEntry> {
         "sentin8:push".into(),
         mk("sentin8:push", "sentin8-push", 30),
     );
+    // Platform SMS delivery adapter (self-hosted GSM modems). Tier 3 like
+    // every other platform middleware service: no fixed port, no placement
+    // pin (a modem is host-local via the modem row, not the service), no
+    // singleton, resolved through the enrollment-recorded binary path.
+    m.insert(
+        "sentin8:sms".into(),
+        mk("sentin8:sms", "sentin8-sms", 30),
+    );
     m.insert(
         "sentin8:func".into(),
         mk("sentin8:func", "sentin8-func", 30),
