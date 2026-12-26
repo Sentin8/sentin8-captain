@@ -73,7 +73,7 @@ pub async fn serve(
             config.local_ip
         );
     }
-    // Write the PID file (FHS: /run/sentin8/captain.pid, dev: .run/captain.pid).
+    // Write the PID file (FHS: /run/sentin8/captain.pid, dev: ${XDG_RUNTIME_DIR}/sentin8/captain.pid).
     // The directory is created if missing. On shutdown we remove it.
     let pid_file = sentin8::config::captain_pid_file();
     if let Some(parent) = std::path::Path::new(&pid_file).parent() {

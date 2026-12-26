@@ -13,7 +13,7 @@
 //! registry via pub/sub to build their dynamic backend lists.
 //!
 //! Captain sends its logs to Log over UDP (like every other service) AND
-//! writes them to `.run/logs/captain.log` (the sentin8 CLI redirects
+//! writes them to `{log_dir}/captain.log` (the sentin8 CLI redirects
 //! captain's stdout to this file). The Log feedback-loop guard is handled
 //! in `catalog.rs` - when captain spawns log, it sets
 //! `SENTIN8_LOG_DESTINATIONS=""` so log doesn't echo to itself.

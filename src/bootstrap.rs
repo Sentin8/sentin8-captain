@@ -22,7 +22,7 @@
 //! persists it ENCRYPTED (AES-256-GCM via `sentin8-crypto`, key derived
 //! from `SENTIN8_BOOTSTRAP_MASTER_KEY`, falling back to
 //! `SENTIN8_AUTH_MASTER_KEY`) under the run dir (`SENTIN8_RUN_DIR`, dev
-//! `.run/`), mode 0600 - restart-safe across a captain self-upgrade
+//! `{run_dir}/`), mode 0600 - restart-safe across a captain self-upgrade
 //! (the successor re-reads the same file).
 //! 2. Captain injects the secret into EVERY child process env as
 //! `SENTIN8_BOOTSTRAP_ENROLLMENT` - acme included - so acme can verify

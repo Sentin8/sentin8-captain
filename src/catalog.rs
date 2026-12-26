@@ -443,7 +443,7 @@ impl ServiceCatalogEntry {
                     std::env::set_var(crate::bootstrap::ENV_ENROLLMENT_TS, ts.to_string());
                 }
             }
-            // Log redirect - FHS: /var/log/sentin8 (dev: .run/logs).
+            // Log redirect - FHS: /var/log/sentin8 (dev: {tree}/logs).
             let log_dir = sentin8::config::log_dir();
             let stdout_path =
                 std::path::Path::new(&log_dir).join(format!("{}.log", self.service_type));

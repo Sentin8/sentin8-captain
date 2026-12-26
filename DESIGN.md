@@ -876,7 +876,7 @@ graph TD
         end
     end
     CLI -->|"per-key routing:<br/>key ip == appliance -> TCP 127.0.0.1:18000<br/>else -> local UDS"| CC
-    CLI -->|"UDS .run/captain.sock"| HC
+    CLI -->|"UDS {run_dir}/captain.sock"| HC
     CC -->|"registry rows key=127.0.0.1:800x"| VK
     HC -->|"registry rows key=LAN:80xx"| VK
     HC -->|"https://*.local.sentin8.dev -> 127.0.0.1:443"| CC
@@ -899,7 +899,7 @@ graph TD
   every machine-container restart strands the listeners in the old
   netns - fatal for a restartable supervisor container.
 - **Same binaries, no image build**: the container bind-mounts the group's
-  `sentin8-*/target/{profile}` trees and `.run/secrets`; its binary prefix
+  `sentin8-*/target/{profile}` trees and `{state_dir}/secrets`; its binary prefix
   points at the mounted paths. `upgrade-instance` works verbatim against
   appliance keys - the operator rebuilds on the host and the mounted
   binary path is fresh.
