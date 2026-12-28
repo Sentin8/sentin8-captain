@@ -26,7 +26,6 @@ use std::sync::{Arc, RwLock};
 
 use axum::routing::{get, post};
 use tokio::sync::watch;
-use tower_http::cors::CorsLayer;
 
 use crate::config::CaptainConfig;
 use crate::handlers::{self, AppState};
@@ -250,7 +249,8 @@ pub async fn serve(
         .layer(axum::middleware::from_fn(
             sentin8::middleware::correlation_id,
         ))
-        .layer(CorsLayer::very_permissive())
+        // no CORS layer - the management API is bearer-gated and has
+        // no browser caller (the dashboard reaches services through the BFF).
         .with_state(state);
 
     // ── 3b. Local control channel : the same router on a

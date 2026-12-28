@@ -536,6 +536,10 @@ pub fn default_catalog() -> HashMap<String, ServiceCatalogEntry> {
         mk("sentin8:secrets", "sentin8-secrets", 30),
     );
     m.insert(
+        "sentin8:keys".into(),
+        mk("sentin8:keys", "sentin8-keys", 30),
+    );
+    m.insert(
         "sentin8:sign".into(),
         mk("sentin8:sign", "sentin8-sign", 30),
     );

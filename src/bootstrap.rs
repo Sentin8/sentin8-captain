@@ -49,7 +49,9 @@
 // `sentin8-config::bootstrap` so captain (producer) and acme (verifier)
 // agree on the exact same rules - see the shared module's documentation for
 // the trust model. Captain re-exports for its own spawn sites.
-pub use sentin8::config::bootstrap::{claim_is_valid, ENV_ENROLLMENT, ENV_ENROLLMENT_TS};
+pub use sentin8::config::bootstrap::{
+    claim_is_valid, ENV_ENROLLMENT, ENV_ENROLLMENT_SERVICE, ENV_ENROLLMENT_TS,
+};
 
 /// The on-disk credential record (JSON) - encrypted at rest.
 #[derive(Debug, serde::Serialize, serde::Deserialize)]

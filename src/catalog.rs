@@ -417,29 +417,40 @@ impl ServiceCatalogEntry {
                 // services starve (8s acquire timeout → 500). Incident
                 // run 28.
                 "SENTIN8_PG_POOL_MAX",
+                // Egress guard allow list (design §3.14): the operator's
+                // ranges the outbound fetch guard admits for a tenant-supplied
+                // URL. Empty by default (no interior address).
+                "SENTIN8_EGRESS_ALLOW_CIDRS",
             ] {
                 if let Ok(val) = std::env::var(key) {
                     cmd.env(key, val);
                 }
             }
-            // Bootstrap enrollment credential ( target state): the
-            // captain-brokered, time-boxed, encrypted-at-rest secret that
-            // closes the first-boot chicken-and-egg - a workload with no
-            // cert and no token cannot self-authenticate to acme, so acme
-            // admits enrollment mints presenting the SAME secret captain
-            // shared with it (verified locally, no auth round-trip).
+            // Bootstrap enrollment claim (design §3.2): the captain-brokered,
+            // time-boxed secret closes the first-boot chicken-and-egg. A
+            // child never holds the raw secret - it holds a CLAIM valid only
+            // for its own service, and acme mints only workloads that service
+            // owns.
             if let Ok((secret, ts)) = crate::bootstrap::ensure_enrollment() {
-                cmd.env(crate::bootstrap::ENV_ENROLLMENT, &secret);
+                let claim = sentin8::config::bootstrap::derive_claim(&secret, &self.service_type);
+                cmd.env(crate::bootstrap::ENV_ENROLLMENT, &claim);
+                cmd.env(
+                    crate::bootstrap::ENV_ENROLLMENT_SERVICE,
+                    &self.service_type,
+                );
                 cmd.env(crate::bootstrap::ENV_ENROLLMENT_TS, ts.to_string());
                 // The captain's OWN policy/bus DCR loops also ride the
                 // enrollment channel - seed this process's env too (idempotent
                 // first-write; refreshes the TS copy when captain re-stamps).
+                // Captain's own claim is scoped to `sentin8:captain`.
                 if std::env::var(crate::bootstrap::ENV_ENROLLMENT)
                     .map(|v| v.is_empty())
                     .unwrap_or(true)
                 {
+                    let own = sentin8::config::bootstrap::derive_claim(&secret, "sentin8:captain");
                     // SAFETY: boot/spawn path, single-threaded window.
-                    std::env::set_var(crate::bootstrap::ENV_ENROLLMENT, &secret);
+                    std::env::set_var(crate::bootstrap::ENV_ENROLLMENT, &own);
+                    std::env::set_var(crate::bootstrap::ENV_ENROLLMENT_SERVICE, "sentin8:captain");
                     std::env::set_var(crate::bootstrap::ENV_ENROLLMENT_TS, ts.to_string());
                 }
             }
@@ -599,16 +610,25 @@ impl ServiceCatalogEntry {
             // storms + retry-window exhaustion). The CLI sets it from
             // SENTIN8_SECRETS_DIR when not explicitly configured.
             "SENTIN8_M2M_CREDENTIALS_DIR",
+            // Egress guard allow list (design §3.14) - see the
+            // full rationale on the binary_path spawn branch above.
+            "SENTIN8_EGRESS_ALLOW_CIDRS",
         ] {
             if let Ok(val) = std::env::var(key) {
                 cmd.env(key, val);
             }
         }
 
-        // Bootstrap enrollment credential ( target state) - see the
-        // full rationale on the binary_path spawn branch above.
+        // Bootstrap enrollment claim (design §3.2) - see the full rationale
+        // on the binary_path spawn branch above: the child holds a claim
+        // scoped to its own service, not the raw secret.
         if let Ok((secret, ts)) = crate::bootstrap::ensure_enrollment() {
-            cmd.env(crate::bootstrap::ENV_ENROLLMENT, &secret);
+            let claim = sentin8::config::bootstrap::derive_claim(&secret, &self.service_type);
+            cmd.env(crate::bootstrap::ENV_ENROLLMENT, &claim);
+            cmd.env(
+                crate::bootstrap::ENV_ENROLLMENT_SERVICE,
+                &self.service_type,
+            );
             cmd.env(crate::bootstrap::ENV_ENROLLMENT_TS, ts.to_string());
         }
 

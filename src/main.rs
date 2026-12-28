@@ -66,14 +66,17 @@ async fn main() -> anyhow::Result<()> {
         std::env::var("RUST_LOG").ok().as_deref().unwrap_or("info"),
     );
 
-    // Seed the captain's OWN enrollment env (the boot/spawn paths call
-    // `ensure_enrollment` for children, but the captain's internal
-    // policy/bus DCR loops run in THIS process and forward the claim from
-    // its env - without this seeding they present empty headers and acme
-    // 401s them, minting nothing for `sentin8:captain*` workloads).
+    // Seed the captain's OWN enrollment claim (design §3.2): the spawn
+    // paths call `ensure_enrollment` for children, and the captain's
+    // internal policy/bus DCR loops run in THIS process, forwarding the
+    // claim from its env - without this seeding they present empty headers
+    // and acme 401s them. The claim is scoped to `sentin8:captain`; the raw
+    // secret never reaches the process environment.
     if let Ok((secret, ts)) = crate::bootstrap::ensure_enrollment() {
+        let own = sentin8::config::bootstrap::derive_claim(&secret, "sentin8:captain");
         // SAFETY: main boot, before any task spawns.
-        std::env::set_var(crate::bootstrap::ENV_ENROLLMENT, &secret);
+        std::env::set_var(crate::bootstrap::ENV_ENROLLMENT, &own);
+        std::env::set_var(crate::bootstrap::ENV_ENROLLMENT_SERVICE, "sentin8:captain");
         std::env::set_var(crate::bootstrap::ENV_ENROLLMENT_TS, ts.to_string());
     }
 
