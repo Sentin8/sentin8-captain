@@ -39,11 +39,11 @@ mod supervisor;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    // Self-registration flag (REG-15) - check BEFORE any config/env loading
+    // Self-registration flag - check BEFORE any config/env loading
     // (self-registration design pattern): `CaptainConfig::from_env`
     // requires SENTIN8_CAPTAIN_LOCAL_IP, which only `captain start` sets; a
     // probe must never pay that gate. The enroll path runs the binary with
-    // the flag and consumes the JSON (self-describing service, SELFREG-8/9).
+    // the flag and consumes the JSON (self-describing service).
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--print-registration") {
         let section = args
@@ -56,8 +56,8 @@ async fn main() -> anyhow::Result<()> {
     // Install the platform PQ crypto provider before any reqwest HTTPS call
     // the policy admin surface's auth client (token verification against
     // Sentin8:Auth) builds one, and reqwest panics "No provider set" without
-    // a provider (COLD-START-1). install_platform_provider assembles the
-    // PQ verification algorithms + the ML-DSA key provider (PQCLIENT-1).
+    // a provider. install_platform_provider assembles the
+    // PQ verification algorithms + the ML-DSA key provider.
     sentin8::tls::crypto::install_platform_provider();
 
     let _ = dotenvy::dotenv();

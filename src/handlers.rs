@@ -624,7 +624,7 @@ pub async fn list_machines(
             "mem_pct": parsed.get("mem_pct").and_then(|v| v.as_f64()).unwrap_or(0.0),
             "used_mb": parsed.get("used_mb").and_then(|v| v.as_f64()).unwrap_or(0.0),
             "ts": parsed.get("ts").and_then(|v| v.as_i64()).unwrap_or(0),
- // Saturation annotation (PROVISION-1, design ) - read by
+ // Saturation annotation (design) - read by
  // the autoscaler role and surfaced to operators here.
             "saturated": parsed.get("saturated").and_then(|v| v.as_bool()).unwrap_or(false),
             "saturated_service": parsed.get("saturated_service").and_then(|v| v.as_str()).unwrap_or(""),
@@ -1103,7 +1103,7 @@ async fn run_upgrade(
 
     // ── Rolling upgrade (non-fixed-port services) ─────────────────
     // 1. Find the next free port and spawn the new instance. The port is
-    // RESERVED atomically (UPGRADE-RACE-1) and the reservation is HELD
+    // RESERVED atomically and the reservation is HELD
     // until the new instance reaches Active (captain DESIGN §8
     // invariant 9): releasing at spawn-registration would let a
     // concurrent upgrade's stale registry snapshot + the not-yet-bound
@@ -1683,7 +1683,7 @@ pub struct StartServicesRequest {
 }
 
 /// Spawn ONE service type that has no instance yet (captain DESIGN §5.10.1;
-/// shared by the operator start-services API and the CAPT-ALERT-2
+/// shared by the operator start-services API and the 
 /// last-resort respawner): placement gate → port pick → spawn → register →
 /// publish. Returns the new port, or a human-readable skip reason.
 ///
@@ -1741,7 +1741,7 @@ pub(crate) async fn spawn_one_service(
             .map_err(|e| format!("valkey list-for-ip: {e}"))?;
         let used: std::collections::HashSet<u16> = instances.iter().map(|i| i.local_port).collect();
         let mut p = port_range.0;
-        // RESPAWNPORT-1: the registry's used-set alone is not enough -
+        // the registry's used-set alone is not enough -
         // a live listener outside the registry (a boot-loop orphan, a
         // fixed-port service the rows were deleted from) still holds the
         // port. The boot-spawn path checks `is_port_in_use`; this path

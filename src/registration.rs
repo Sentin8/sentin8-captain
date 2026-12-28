@@ -3,7 +3,7 @@
 // SPDX-FileCopyrightText: Copyright Contributors to the Sentin8:Captain
 // SPDX-License-Identifier: Apache-2.0
 
-//! Sentin8:Captain service self-registration data (REG-15).
+//! Sentin8:Captain service self-registration data.
 //!
 //! Output via `--print-registration` flag. The CLI runs the binary with this
 //! flag and consumes the JSON to register the service in the platform DB.
@@ -11,11 +11,11 @@
 //!
 //! Captain was previously one of the four non-self-describing platform
 //! services (bff/proxy/web/captain) whose data came from
-//! `vertical-registry.json` via the legacy fallback. PROVISION-12 added the
+//! `vertical-registry.json` via the legacy fallback. added the
 //! `sentin8:captain` service entry to the registry, and a probe of the
 //! captain binary then PANICKED in `CaptainConfig::from_env` (missing
-//! `SENTIN8_CAPTAIN_LOCAL_IP`), aborting `dev-destroy.sh` (REG-14 made the
-//! probe tolerant). REG-15 closes the gap at the source: captain carries its
+//! `SENTIN8_CAPTAIN_LOCAL_IP`), aborting `dev-destroy.sh` (made the
+//! probe tolerant). closes the gap at the source: captain carries its
 //! own registration block like every other service - the flag check runs
 //! BEFORE any config loading (self-registration design pattern).
 //!
@@ -53,7 +53,7 @@ const ADMIN_UI_PAGES: &[AdminUiPage] = &[
 
 /// Default declarative policy set (captain design - the enforced
 /// scope-mirror that backs the `require_captain_policy` gate). Moved here
-/// from `vertical-registry.json` (REG-15) - the binary is the source of
+/// from `vertical-registry.json` - the binary is the source of
 /// truth; the registry JSON keeps no captain policies.
 const POLICIES: &[PolicySetDecl] = &[PolicySetDecl {
     policy_set_name: "scope-mirror",

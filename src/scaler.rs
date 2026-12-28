@@ -75,7 +75,7 @@ pub fn lifo_target(started: &[ServiceInstance]) -> Option<ServiceInstance> {
 /// Port-allocation seam: scan the global range for the first port not
 /// claimed by a live instance and not held by a foreign process. Pure
 /// over the caller-supplied used-port set and port-in-use predicate so
-/// TEST-2 can pin the no-double-allocate policy.
+/// can pin the no-double-allocate policy.
 /// Handle pick free port.
 pub fn pick_free_port(
     used: &std::collections::HashSet<u16>,
@@ -205,7 +205,7 @@ pub async fn evaluate(
                         status: "Starting".to_string(),
                         restarts: 0,
                         started_at: None,
-                        // CAPTAIN-10: empty seed - captured by the first probe.
+                        // empty seed - captured by the first probe.
                         version: String::new(),
                         build_hash: String::new(),
                         errors: 0,

@@ -492,7 +492,7 @@ pub async fn reset_daily_counters(
 /// monitor holds the pre-tick record while `update_metrics` just wrote
 /// fresh averages), so re-read the stored entry and change only `version`
 /// / `build_hash` on it - writing the caller's snapshot wholesale would
-/// clobber the metrics. (Surfaced by the TEST-3 registry roundtrip test.)
+/// clobber the metrics. (Surfaced by the registry roundtrip test.)
 /// Update version build.
 pub async fn update_version_build(
     conn: &glide::GlideClient,
@@ -500,7 +500,7 @@ pub async fn update_version_build(
     version: Option<&str>,
     build: Option<&str>,
 ) -> Result<(), glide::GlideError> {
-    // CAPTAIN-4: store both the version and the build hash so `make
+    // store both the version and the build hash so `make
     // status`/Dash can show `{version}.{build_hash}` - verifying WHICH
     // binary is running requires both.
     let version = version.unwrap_or("");

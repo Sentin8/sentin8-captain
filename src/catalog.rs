@@ -91,7 +91,7 @@ pub struct ServiceCatalogEntry {
     #[serde(default)]
     /// The web root.
     pub web_root: String,
-    /// Placement constraint (CAPT-3). Empty = unconstrained (spawns
+    /// Placement constraint. Empty = unconstrained (spawns
     /// anywhere the scaler/upgrade flow chooses). `pin:{ip}` forces every
     /// instance of this service onto exactly one machine; `anti:{other}`
     /// forbids co-locating this service with the named service type on the
@@ -142,7 +142,7 @@ impl ServiceCatalogEntry {
     }
 }
 
-/// Placement constraint kind (CAPT-3).
+/// Placement constraint kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 /// The placementkind type.
 pub enum PlacementKind {
@@ -248,7 +248,7 @@ impl ServiceCatalogEntry {
     /// Build the full `tokio::process::Command` argv for an instance on the
     /// given port, resolving the executable from the enrollment-recorded
     /// `captain:binary:{service_type}` key.
-    /// Resolve this service's executable for spawn (BINPATH-1).
+    /// Resolve this service's executable for spawn.
     ///
     /// The binary path is REGISTRATION data: `vertical enroll` resolved
     /// it and wrote `captain:binary:{service_type}` (captain DESIGN
@@ -269,14 +269,14 @@ impl ServiceCatalogEntry {
             _ => Err(format!(
                 "service '{}' has no registered binary path (key '{}' empty) - \
                  run `vertical enroll` for its vertical; the captain never \
-                 searches (BINPATH-1)",
+                 searches",
                 self.service_type, key
             )),
         }
     }
     /// Build the full `tokio::process::Command` argv for an instance on the
     /// given port, resolving the executable from the enrollment-recorded
-    /// `captain:binary:{service_type}` key (BINPATH-1).
+    /// `captain:binary:{service_type}` key.
     ///
     /// # Errors
     /// Returns a per-service error naming the service and the enroll fix
@@ -291,7 +291,7 @@ impl ServiceCatalogEntry {
         // terminates TLS via sentin8-tls and serves the web build - so proxy
         // can pipe raw TLS to it like any Rust service (no L7 proxying).
         // Detected by non-empty web_root (replaces the old is_app flag).
-        // BINPATH-1: the static server resolves through the same
+        // the static server resolves through the same
         // registration key as every service - no env-var search, no
         // cargo-run fallback.
         if !self.web_root.is_empty() {
@@ -310,7 +310,7 @@ impl ServiceCatalogEntry {
                     format!(
                         "sentin8:web static server has no registered binary \
                          path ({web_key}) - run `vertical enroll` for the \
-                         platform; the captain never searches (BINPATH-1)"
+                         platform; the captain never searches"
                     )
                 })?;
             let mut c = tokio::process::Command::new(&web_path);
@@ -362,7 +362,7 @@ impl ServiceCatalogEntry {
             for key in [
                 "SENTIN8_DOMAIN",
                 "DATABASE_URL",
-                // Per-service DSNs (DBX-CLI-6) - see the other spawn branch.
+                // Per-service DSNs - see the other spawn branch.
                 "SENTIN8_AUTH_DATABASE_URL",
                 "SENTIN8_SYS_DATABASE_URL",
                 "SENTIN8_BUS_DATABASE_URL",
@@ -471,7 +471,7 @@ impl ServiceCatalogEntry {
             return Ok(cmd);
         }
 
-        // BINPATH-1: no env-var search and no cargo-run fallback. The
+        // no env-var search and no cargo-run fallback. The
         // path comes from `captain:binary:{service_type}` - enrollment
         // resolved it (invariant BIN-1); an empty/missing key is a hard
         // error naming the service and the enroll fix (BIN-4). The web
@@ -528,7 +528,7 @@ impl ServiceCatalogEntry {
         for key in [
             "SENTIN8_DOMAIN",
             "DATABASE_URL",
-            // Per-service DSNs (DBX-CLI-6): each service connects with its
+            // Per-service DSNs each service connects with its
             // OWN NOBYPASSRLS role + search_path ({svc}, [declared cross-
             // schemas,] public). Without these the services fall back to the
             // shared superuser DSN and unqualified table references resolve

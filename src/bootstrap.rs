@@ -165,7 +165,7 @@ pub fn clear_enrollment() {
 /// at boot/spawn, so after the first TTL window acme rejected every
 /// bearer-less first-boot DCR with 401 - the record on disk was stale,
 /// `claim_is_valid` failed, and the caller holds no bearer to fall back on
-/// (CAPT-ENROLL-1: the sys→auth provisioning Flow failed permanently and
+/// (the sys→auth provisioning Flow failed permanently and
 /// org creation 403'd every CLI verify). Idempotent: a fresh record is
 /// left untouched; re-stamping is cheap (one seal + write per TTL window).
 pub fn restamp_enrollment_if_expiring() {

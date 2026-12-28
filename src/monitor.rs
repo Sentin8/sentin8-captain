@@ -108,7 +108,7 @@ pub fn spawn(
     // `warnings`/`api_calls` display counters once per day at 00:00 UTC
     // so `make status` shows a rolling 24-hour window.
     spawn_daily_reset(conn.clone(), config.clone());
-    // CAPT-ALERT-2: slow last-resort respawn for services parked at
+    // slow last-resort respawn for services parked at
     // give-up (the alert stays raised; Active clears it).
     spawn_last_resort_respawner(conn.clone(), config.clone(), live_catalog.clone());
 
@@ -121,7 +121,7 @@ pub fn spawn(
                 tracing::info!("monitor: shutting down - exiting monitor loop");
                 return;
             }
-            // Enrollment-claim TTL rotation (CAPT-ENROLL-1): re-stamp the sealed
+            // Enrollment-claim TTL rotation re-stamp the sealed
             // record before its TTL expires so acme's bearer-less first-boot DCR
             // channel never goes stale while the captain is up (boot/spawn alone
             // only stamp at process start - after the first 10 minutes every
@@ -372,7 +372,7 @@ async fn run_tick(
         let now = chrono::Utc::now().timestamp();
         let startup_age = inst.started_at.map(|s| now - s).unwrap_or(0);
         let in_startup_grace = startup_age < 15;
-        // CAPT-PROBE-3 (DESIGN §5.10.2): the TLS WARM-UP grace (classified AFTER the probe
+        // (DESIGN §5.10.2): the TLS WARM-UP grace (classified AFTER the probe
         // below). A fresh service binds its listener FIRST but accepts
         // handshakes only once its on-demand server cert has landed from
         // acme - until then every probe dies with `AccessDenied` (or never
@@ -424,7 +424,7 @@ async fn run_tick(
         push_sample(&mut win.mem, sample.mem_pct);
         push_sample(&mut win.rss_mb, sample.rss_mb);
         push_sample(&mut win.latency, probe.latency_ms);
-        // CAPT-7 visibility: log the handshake/request split on cold connects
+        // visibility: log the handshake/request split on cold connects
         // so an operator can tell a handshake-inflated sample (post-restart
         // / post-retry) from a warm sub-ms one in the rolling average.
         if let Some(hs_ms) = probe.handshake_ms {
@@ -491,7 +491,7 @@ async fn run_tick(
             }
         } else {
             win.consecutive_failures += 1;
-            // CAPT-PROBE-3 (DESIGN §5.10.2): TLS warm-up - not unresponsiveness. The
+            // (DESIGN §5.10.2): TLS warm-up - not unresponsiveness. The
             // process is alive (we only reach this branch past the
             // pid-alive check); its cert fetch is pending. Both warm-up
             // shapes share the window: the listener answered the TCP
@@ -514,7 +514,7 @@ async fn run_tick(
                 );
                 win.consecutive_failures = 0;
             }
-            // CAPT-5 (captain DESIGN §5): the monitor NEVER kills captain itself -
+            // (captain DESIGN §5): the monitor NEVER kills captain itself -
             // the self-probe goes through the same tokio runtime that services the
             // management API, so a busy window (an upgrade's 60s soak, a drain
             // poll burst) can starve 2s-timeout probes without the process being
@@ -577,7 +577,7 @@ async fn run_tick(
 
     // Sample whole-host CPU/memory and store in Valkey for the Machines
     // table. One sample per tick - the CLI reads the latest value.
-    // PROVISION-1 : the payload is annotated with a
+    // the payload is annotated with a
     // `saturated` flag when the host crosses the saturation thresholds
     // the autoscaler role (crate::provision) reads this annotation from
     // Valkey; no cross-machine RPC, no new metric pipeline.
@@ -687,7 +687,7 @@ fn push_sample(buf: &mut Vec<f32>, v: f32) {
     buf.push(v);
 }
 
-/// Cooldown decision seam - pure so TEST-1 can pin the reset policy:
+/// Cooldown decision seam - pure so can pin the reset policy:
 /// `restarts` resets to 0 only after the instance has been healthy for at
 /// least `cooldown_reset_s` AND has a positive restart count (a clean
 /// instance never needs a reset).
@@ -697,7 +697,7 @@ pub fn cooldown_due(healthy_for_s: i64, cooldown_reset_s: i64, restarts: i32) ->
 }
 
 /// The failure signature a probe surfaces while a service's TLS layer is
-/// still waiting for its on-demand server cert (CAPT-PROBE-3, DESIGN §5.10.2).
+/// still waiting for its on-demand server cert (DESIGN §5.10.2).
 ///
 /// Two concrete shapes:
 /// - `WarmRejected`: the listener accepted the TCP connect but the TLS
@@ -951,7 +951,7 @@ fn spawn_daily_reset(conn: glide::GlideClient, config: CaptainConfig) {
     });
 }
 
-/// CAPT-ALERT-2 (captain DESIGN §5.10.1): last-resort respawn ticker.
+/// (captain DESIGN §5.10.1): last-resort respawn ticker.
 ///
 /// A service that exhausted MAX_RESTARTS parks with an alert. An operator
 /// away during the failure used to find the fleet permanently down until

@@ -66,7 +66,7 @@ pub struct CaptainConfig {
     /// start (default 120s). Fresh installs during fleet-wide cold
     /// starts / retry storms previously got mass-killed after 3 failed
     /// probes while their cert fetch was still queued behind the storm
-    /// (CAPT-PROBE-3, captain DESIGN §5.10.2). Failures persisting PAST the
+    /// (captain DESIGN §5.10.2). Failures persisting PAST the
     /// window count again toward the normal kill path. 0 disables.
     pub cert_grace_s: i64,
     /// After MAX_RESTARTS give-up, captain keeps ONE slow last-resort
@@ -75,7 +75,7 @@ pub struct CaptainConfig {
     /// staying parked until manual intervention (the alert stays raised
     /// until the service reaches Active, which clears it). 0 disables
     /// (the manual-intervention-parked give-up semantics)
-    /// (CAPT-ALERT-2, captain DESIGN §5.10.1).
+    /// (captain DESIGN §5.10.1).
     pub last_resort_respawn_s: i64,
     /// Drain window (seconds) between marking an instance `Inactive` and
     /// sending SIGTERM during a stop / upgrade (default 10s).
@@ -497,7 +497,7 @@ pub fn default_catalog() -> HashMap<String, ServiceCatalogEntry> {
     // Platform push fan-out (web-push / device delivery). Tier 3 like every
     // other platform middleware service: no fixed port, no placement pin,
     // no singleton, resolved through the standard
-    // filesystem search (BINPATH-1).
+    // filesystem search.
     //
     // This entry MUST exist. Without it `sentin8:push` was absent from the
     // catalog entirely, so the captain could not resolve it by binary name.

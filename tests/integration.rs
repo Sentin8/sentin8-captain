@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Captain unit tests - supervisor + scaler pure seams (testing-strategy
-// §3.1; TEST-1/TEST-2 in services/captain/BACKLOG.md).
+// §3.1; / in services/captain/BACKLOG.md).
 //
 // Pure-testable seams only:
 //   - supervisor: `backoff_delay_secs`, the intentionally-stopped pid set
@@ -84,7 +84,7 @@ fn max_restarts_policy() {
     assert_eq!(supervisor::MAX_RESTARTS, 3);
 }
 
-// ── Monitor: TLS warm-up probe classification (CAPT-PROBE-3) ────────────
+// ── Monitor: TLS warm-up probe classification ────────────
 
 #[test]
 fn probe_signature_warm_rejected_forms() {
@@ -424,7 +424,7 @@ fn min_never_exceeds_max() {
     assert!(catalog::MIN_INSTANCES <= catalog::MAX_INSTANCES);
 }
 
-// ── Monitor: cooldown reset decision (TEST-1) ───────────────────────────
+// ── Monitor: cooldown reset decision ───────────────────────────
 
 #[test]
 fn cooldown_resets_after_healthy_window() {
@@ -450,7 +450,7 @@ fn cooldown_never_fires_for_brief_recovery() {
     assert!(!cooldown_due(0, 300, 1));
 }
 
-// ── Scaler: decision paths (TEST-2) ─────────────────────────────────────
+// ── Scaler: decision paths ─────────────────────────────────────
 
 fn busy_inst(key: &str, port: u16, cpu: f32, lat: f32) -> ServiceInstance {
     ServiceInstance {
@@ -560,7 +560,7 @@ fn scaler_port_scan_never_double_allocates() {
 
 #[test]
 fn parallel_upgrades_get_distinct_ports() {
-    // UPGRADE-RACE-1 seam: the reservation key derives deterministically
+    // seam: the reservation key derives deterministically
     // from (ip, port) - the pure seam pins the key shape and the NX
     // semantics simulated by a shared "already reserved" set. Two
     // concurrent pickers scanning the same free range must walk past
@@ -593,9 +593,9 @@ fn parallel_upgrades_get_distinct_ports() {
     );
 }
 
-// ── Provisioner: machine auto-provisioning decision seams (PROVISION-8) ──
+// ── Provisioner: machine auto-provisioning decision seams ──
 //
-// Pure seams mirroring the TEST-2 scaler pattern (testing-strategy §3.1).
+// Pure seams mirroring the scaler pattern (testing-strategy §3.1).
 // The decision loop itself is Valkey-bound (live flows would need a fleet);
 // these pin the pure decision policy.
 
@@ -757,7 +757,7 @@ fn provision_fleet_size_counts_distinct_machines() {
 fn provision_machine_sample_parses_legacy_annotations() {
     use sentin8_captain_server::provision::MachineSample;
     // Pre-PROVISION-1 payloads have no saturated/saturated_service -
-    // must parse defensively (serde-default discipline, TEST-4 pattern).
+    // must parse defensively (serde-default discipline, pattern).
     let legacy = r#"{"cpu_pct": 12.5, "mem_pct": 40.0, "used_mb": 8192.0, "ts": 1692912345}"#;
     let m = MachineSample::from_json("10.0.0.9", legacy).unwrap();
     assert_eq!(m.ip, "10.0.0.9");

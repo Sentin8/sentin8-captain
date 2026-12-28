@@ -21,7 +21,7 @@
 //! The signal is REUSED, not invented: every captain already samples whole-host
 //! CPU/mem each tick into `captain:host:{ip}` ( step 9). The monitor
 //! annotates that entry with `saturated = true` when the host crosses the
-//! saturation thresholds (PROVISION-1); this module reads the annotation.
+//! saturation thresholds; this module reads the annotation.
 //!
 //! Environment profile : `never` (default - disabled) / `auto`
 //! (provision up to `MAX_MACHINES` with cooldown + scale-in). There is NO
@@ -128,7 +128,7 @@ pub struct MachineSample {
     pub used_mb: f32,
     /// The ts.
     pub ts: i64,
-    /// Saturation annotation written by the monitor (PROVISION-1).
+    /// Saturation annotation written by the monitor.
     /// The saturated.
     pub saturated: bool,
     /// Busy service type recorded with the saturation annotation.
@@ -161,7 +161,7 @@ impl MachineSample {
     }
 }
 
-// ── Pure decision seams (TEST-8 pattern - mirror TEST-2) ────────────────
+// ── Pure decision seams (pattern - mirror) ────────────────
 
 /// Saturation decision seam: host CPU/mem at or above the saturation caps.
 /// Handle is saturated.
@@ -177,7 +177,7 @@ pub fn is_idle_host(cpu_pct: f32, mem_pct: f32) -> bool {
         && mem_pct < crate::catalog::PROVISION_IDLE_MEM_PCT
 }
 
-/// Cooldown decision seam - pure so TEST-8 can pin the storm guard.
+/// Cooldown decision seam - pure so can pin the storm guard.
 /// `since_last` = seconds elapsed since the last provision; provisioning is
 /// allowed only when the cooldown has fully elapsed.
 /// Handle provision cooldown elapsed.

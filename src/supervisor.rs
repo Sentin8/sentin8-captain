@@ -277,13 +277,13 @@ pub async fn spawn(
         status: "Starting".into(),
         restarts: carried_restarts.unwrap_or(0),
         started_at: Some(chrono::Utc::now().timestamp()),
-        // CAPTAIN-10: seed EMPTY version/build - the values are UNKNOWN until
+        // seed EMPTY version/build - the values are UNKNOWN until
         // the first health probe captures them from the service itself.
         // Seeding captain's own `{version}.{build_hash}` pair here made
         // `make status` display a duplicated version (`.`) during
         // the startup grace period (health probes are skipped for <15s and
         // the payload carried no `build` key to overwrite the stale hash).
-        // Both health sides now emit `build` (CAPTAIN-10) and the seed stays
+        // Both health sides now emit `build` and the seed stays
         // empty - the VERSION column is blank, never wrong.
         version: String::new(),
         build_hash: String::new(),

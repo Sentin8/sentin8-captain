@@ -142,8 +142,7 @@ pub async fn serve(
     // URL resolution matches the shell boot (SENTIN8_CAPTAIN_DATABASE_URL →
     // DATABASE_URL → default): a hardcoded `default_database_url` connected
     // as sentin8_app, whose RLS hides every policy row without a tenant
-    // context - the engine loaded 0 sets and denied everything fail-closed
-    // (COLD-START-1).
+    // context - the engine loaded 0 sets and denied everything fail-closed.
     let captain_db_url = std::env::var("SENTIN8_CAPTAIN_DATABASE_URL")
         .ok()
         .or_else(|| std::env::var("DATABASE_URL").ok())
@@ -152,7 +151,7 @@ pub async fn serve(
     // custom-boot binary (process supervisor, no shell serve), so it runs
     // the ONE shared boot helper itself - same four steps the shell runs
     // for every other service (boot_full uses the boot-loader function
-    // policy design -r - so the COLD-START-1 RLS gap is closed here
+    // policy design -r - so the RLS gap is closed here
     // too: the sentin8_app role sees 0 rows without tenant context).
     let pg_pool = sentin8::config::pg_pool::connect(&captain_db_url).await?;
     let policy_engine = crate::policy::engine();
@@ -173,8 +172,7 @@ pub async fn serve(
             // The admin surface's auth client verifies operator Bearer tokens
             // against Sentin8:Auth - it needs the platform issuer URL.
             // `ClientOptions::default` carries an EMPTY base_url, which made
-            // every token verification fail with a reqwest "builder error"
-            // (COLD-START-1).
+            // every token verification fail with a reqwest "builder error".
             auth_client: std::sync::Arc::new(sentin8::auth::client::Client::new(
                 sentin8::auth::client::ClientOptions {
                     base_url: sentin8::config::Sentin8Config::from_env().sentin8_auth_issuer(),
@@ -865,7 +863,7 @@ async fn register_spawned(conn: &glide::GlideClient, config: &CaptainConfig, svc
         status: "Starting".to_string(),
         restarts: 0,
         started_at: Some(chrono::Utc::now().timestamp()),
-        // CAPTAIN-10: seed EMPTY version/build - unknown until the first
+        // seed EMPTY version/build - unknown until the first
         // health probe (seeding captain's own pair made `make status` show a
         // duplicated `.` during the startup grace period).
         version: String::new(),

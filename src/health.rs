@@ -29,7 +29,7 @@
 //! amortized by the 6-sample rolling average.
 //!
 //! A pooled connection can outlive a service respawn (SIGKILL + re-bind
-//! on the same port) and surfaces as a stale RST/timeout - the CAPT-6
+//! on the same port) and surfaces as a stale RST/timeout - the 
 //! kill spiral. The stale-connection class is handled by **retry-once**:
 //! the first transport failure discards the idle pool and the probe
 //! retries once on a FRESH connection; only the successful attempt's
@@ -78,7 +78,7 @@ pub struct HealthProbe {
     /// TLS handshake time when this probe established a FRESH
     /// connection (cache miss or the retry-after-stale-conn path);
     /// `None` on a warm pooled connection - the RTT is then pure
-    /// request latency. CAPT-7: keeps `latency_avg_1m_ms` interpretable
+    /// request latency.: keeps `latency_avg_1m_ms` interpretable
     /// while post-restart handshake samples amortize.
     pub handshake_ms: Option<f32>,
 }
@@ -160,9 +160,9 @@ pub async fn probe(
     // a new key only appears for a new target (port move / restart).
     let cache_key = format!("{use_http}|{sni_host}|{socket_addr}|{timeout_ms}");
 
-    // CAPT-7 retry-once: a stale pooled connection (outlived a service
+    // retry-once: a stale pooled connection (outlived a service
     // respawn, SIGKILL + re-bind on the same port) surfaces as a transport
-    // error on the first send. The CAPT-6 fix paid a fresh connection per
+    // error on the first send. The fix paid a fresh connection per
     // probe to avoid ever touching the pool; the target-state fix keeps
     // the warm session and retries ONCE on a FRESH client when the pooled
     // send fails - a healthy endpoint with a stale pool cannot accumulate
@@ -213,7 +213,7 @@ pub async fn probe(
         match client.get(&url).send().await {
             Ok(resp) => {
                 // Micros → fractional ms: sub-1ms warm-connection probes must
-                // not truncate to 0.0 (CAPTAIN-8).
+                // not truncate to 0.0.
                 let latency_ms = start.elapsed().as_micros() as f32 / 1000.0;
                 let code = resp.status().as_u16();
                 let ok = (200..300).contains(&code);
@@ -242,7 +242,7 @@ pub async fn probe(
                 } else {
                     None
                 };
-                // CAPT-7 observability: on a freshly-built client the RTT includes
+                // observability: on a freshly-built client the RTT includes
                 // TCP connect + PQ TLS handshake (cache miss / post-retry). Report
                 // the phase split so `latency_avg_1m_ms` stays interpretable while
                 // the first post-restart sample amortizes; warm attempts carry None
@@ -273,7 +273,7 @@ pub async fn probe(
                     url = %url,
                     error = %probe_err,
                     attempt = 1,
-                    "health probe transport error - retrying once on a fresh connection (CAPT-7)"
+                    "health probe transport error - retrying once on a fresh connection"
                 );
             }
             Err(probe_err) => {

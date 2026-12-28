@@ -3,7 +3,7 @@
 // SPDX-FileCopyrightText: Copyright Contributors to the Sentin8:Captain
 // SPDX-License-Identifier: Apache-2.0
 
-// Sentin8:Captain registry integration tests (BACKLOG TEST-3).
+// Sentin8:Captain registry integration tests.
 //
 // Live tests against the platform Valkey (`VALKEY_URL`, default
 // `valkey://localhost:6379/0`). Skipped automatically when Valkey is
@@ -431,7 +431,7 @@ async fn scaler_cooldown_decision_runs_over_active_only() {
     let svc = mk_service_type();
     let ip = mk_ip();
     // Starting instances are invisible to the scaler (one-tick promotion
-    // means Started is never produced - CAPTAIN-2 regression guard).
+    // means Started is never produced - regression guard).
     let starting = on_ip(inst(&svc, 9513, "Starting", 0), &ip);
     store::upsert_instance(&conn, &starting).await.unwrap();
 
@@ -495,7 +495,7 @@ async fn upgrade_in_progress_key_is_valkey_backed() {
 #[allow(dead_code)]
 fn _unused(_: &HashSet<u16>) {}
 
-// ── Upgrade guard key semantics (CAPT-10: old + new instance keys) ──────
+// ── Upgrade guard key semantics (old + new instance keys) ──────
 
 #[tokio::test]
 async fn upgrade_guard_matches_both_old_and_new_keys() {
