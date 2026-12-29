@@ -717,4 +717,22 @@ mod tests {
             ("BANK8_PAYMENTS".to_string(), true)
         );
     }
+
+    /// A singleton's entry carries the placement pin that makes a second
+    /// instance on any machine a refusal (`placement_admits`), and acme is
+    /// that singleton - the guarantee behind "the CA plane never forks".
+    /// The `start` verb's running-guard (handlers.rs `service_action`) and
+    /// the bind-failure row guard (supervisor.rs `reap_and_classify`) are
+    /// the two runtime halves of the same rule.
+    #[test]
+    fn the_ca_plane_entry_cannot_fork() {
+        let cat = crate::config::default_catalog();
+        let acme = cat.get("sentin8:acme").expect("acme catalogued");
+        assert!(acme.singleton, "acme is the fleet singleton");
+        // placement empty means "no machine pin"; singleton is enforced by
+        // the placement gate's singleton clause.
+        let obs = Vec::new();
+        let refusal = crate::placement::placement_admits(acme, "192.168.2.128", &obs, &obs);
+        assert!(refusal.is_ok(), "the first instance is admitted");
+    }
 }

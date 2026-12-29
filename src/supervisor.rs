@@ -136,6 +136,26 @@ async fn reap_and_classify(pid: u32) {
     };
     if let Ok(all) = store::list_all(&conn).await {
         if let Some(inst) = all.iter().find(|i| i.pid == pid) {
+            // Only the row that THIS dead child owns may be retired. A
+            // duplicate spawn on an occupied port overwrites the per-port
+            // row, so the row read by pid is the LIVE holder's row too -
+            // deleting it would orphan a healthy process (the registry
+            // forgets it, a singleton silently forks). The port's current
+            // holder is the authority: when a DIFFERENT pid is listening on
+            // the port, leave its row alone and report the collision.
+            let holder = crate::server::pid_on_port(port);
+            if let Some(live_pid) = holder.filter(|p| *p != pid) {
+                tracing::error!(
+                    service = %service,
+                    ip = %ip,
+                    port,
+                    pid,
+                    live_pid,
+                    "captain.service.bind_failed: duplicate spawn collided with a live \
+                     holder - the tracked row belongs to the holder and is kept"
+                );
+                return;
+            }
             let mut dead = inst.clone();
             dead.status = "BindFailed".into();
             dead.pid = 0;

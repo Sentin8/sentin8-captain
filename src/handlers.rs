@@ -784,6 +784,28 @@ pub async fn service_action(
             // prior row's restart count carries over (captain DESIGN §8
             // invariant 10) - a manual start after kills must not reset the
             // consecutive-restart bookkeeping.
+            //
+            // An instance that is ALREADY running must never be "started":
+            // the spawn lands a second process on the same port, the child
+            // dies with `Address already in use`, and the bind-failure
+            // classifier (supervisor.rs reap_and_classify) then DELETES the
+            // row it read by pid - the registry key is per-port, so the
+            // duplicate's row and the healthy instance's row are the same
+            // row. Result: the healthy process keeps serving untracked while
+            // the registry forgets it, and a singleton (acme) silently forks.
+            // Refuse loudly instead and name the right verbs.
+            if inst.pid != 0 && crate::procfs::pid_alive(inst.pid) {
+                return Err((
+                    axum::http::StatusCode::CONFLICT,
+                    format!(
+                        "instance '{key}' is already running (pid {}, status {}) - \
+                         `start` would spawn a duplicate on port {} and the \
+                         duplicate's bind failure deletes the tracked row. Use \
+                         `restart` to replace it or `stop` first.",
+                        inst.pid, inst.status, inst.local_port
+                    ),
+                ));
+            }
             let _ = crate::supervisor::spawn(
                 &state.conn.clone(),
                 &inst,
