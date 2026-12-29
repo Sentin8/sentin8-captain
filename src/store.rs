@@ -673,3 +673,56 @@ pub async fn delete_instance(
     let _: () = conn.publish("captain:changed", &inst.service_type).await?;
     Ok(())
 }
+
+/// The durable enrollment catalog: HASH `captain:catalog`, field =
+/// service_type, value = JSON of the merged [`ServiceCatalogEntry`].
+///
+/// The merged catalog is REGISTRATION state, not boot state: `vertical
+/// enroll` merges a vertical's entries into the running captain through
+/// `merge-catalog`, and that merge must survive a captain restart (the
+/// zero-downtime `upgrade-self` swaps the supervisor process, and a plain
+/// `captain restart` does the same). Without this hash the merge lived in
+/// `live_catalog` only - the successor captain booted without the
+/// vertical, dropped its label map, and `captain start <service>` then
+/// failed `service not in catalog` for a service that was still serving.
+/// The built-in `default_catalog` stays the base layer (code, upgraded with
+/// the binary); this hash is the overlay registration writes.
+pub const CATALOG_HASH_KEY: &str = "captain:catalog";
+
+/// Persist one merged catalog entry. Called by `merge_catalog` after the
+/// live catalog is updated - the write-ahead that makes enrollment survive
+/// a supervisor restart.
+pub async fn put_catalog_entry(
+    conn: &glide::GlideClient,
+    entry: &crate::catalog::ServiceCatalogEntry,
+) -> Result<(), glide::GlideError> {
+    let json = serde_json::to_string(entry).unwrap_or_default();
+    let _: () = conn.hset(CATALOG_HASH_KEY, &entry.service_type, &json).await?;
+    Ok(())
+}
+
+/// Read the durable enrollment catalog overlay. Returns the entries keyed
+/// by service_type; an empty/absent hash yields an empty map (a fleet with
+/// only platform services boots from `default_catalog`).
+pub async fn load_catalog_overlay(
+    conn: &glide::GlideClient,
+) -> Result<std::collections::HashMap<String, crate::catalog::ServiceCatalogEntry>, glide::GlideError>
+{
+    let all: std::collections::HashMap<String, String> = conn.hgetall(CATALOG_HASH_KEY).await?;
+    let mut out = std::collections::HashMap::new();
+    for (service_type, json) in all {
+        match serde_json::from_str::<crate::catalog::ServiceCatalogEntry>(&json) {
+            Ok(entry) => {
+                out.insert(service_type, entry);
+            }
+            Err(e) => {
+                tracing::warn!(
+                    service = %service_type,
+                    error = %e,
+                    "catalog overlay: unreadable entry - skipping"
+                );
+            }
+        }
+    }
+    Ok(out)
+}

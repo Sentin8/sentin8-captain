@@ -1594,9 +1594,10 @@ pub async fn merge_catalog(
     // gate.
     require_captain_policy(&state, &headers).await?;
 
-    let added: Vec<String> = {
+    let (added, persisted): (Vec<String>, Vec<ServiceCatalogEntry>) = {
         let mut catalog = state.live_catalog.write().unwrap();
         let mut added = Vec::new();
+        let mut persisted = Vec::new();
         for raw in req.entries {
             let service_type = raw
                 .get("service_type")
@@ -1679,10 +1680,27 @@ pub async fn merge_catalog(
                     declared
                 }
             };
+            persisted.push(new_entry.clone());
             catalog.insert(service_type, new_entry);
         }
-        added
+        (added, persisted)
     };
+
+    // Write-ahead the merged entries to the durable enrollment catalog: the
+    // merge is REGISTRATION state and must survive a captain restart
+    // (`upgrade-self` swaps the supervisor process). Without this the merged
+    // catalog lived in `live_catalog` only and the successor booted without
+    // the vertical. Runs AFTER the catalog guard is dropped - the Valkey
+    // await must not hold the RwLock (the handler future must stay Send).
+    for entry in &persisted {
+        if let Err(e) = crate::store::put_catalog_entry(&state.conn, entry).await {
+            tracing::warn!(
+                service = %entry.service_type,
+                error = %e,
+                "merge-catalog: could not persist the catalog entry - it is live now but will not survive a captain restart"
+            );
+        }
+    }
 
     tracing::info!(services = added.len(), "merge-catalog: merged entries");
 

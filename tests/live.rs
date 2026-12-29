@@ -544,3 +544,52 @@ async fn upgrade_guard_matches_both_old_and_new_keys() {
     }
     assert!(!monitor::is_upgrade_in_progress(&conn, key).await);
 }
+
+/// The enrollment catalog overlay survives a supervisor restart.
+///
+/// `vertical enroll` merges a vertical's entries into the running captain
+/// through `merge-catalog`. That merge is REGISTRATION state: it must be
+/// durable, because `upgrade-self` and `captain restart` both replace the
+/// supervisor process. Without the overlay the successor booted with the
+/// platform catalog only, the merged vertical's label map vanished, and
+/// `captain start <service>` failed `service not in catalog` for a service
+/// that was still serving. This pins the write/read round trip.
+#[tokio::test]
+async fn enrollment_catalog_overlay_round_trips() {
+    let Some(conn) = conn().await else { return };
+    let svc = mk_service_type();
+    let mut entry = dummy_entry(&svc);
+    entry
+        .extra_env
+        .insert("SENTIN8_TEST_MARKER".into(), "overlay".into());
+
+    store::put_catalog_entry(&conn, &entry).await.unwrap();
+    let overlay = store::load_catalog_overlay(&conn).await.unwrap();
+    let found = overlay
+        .get(&svc)
+        .expect("the persisted entry must be readable back");
+    assert_eq!(found.service_type, svc);
+    assert_eq!(
+        found.extra_env.get("SENTIN8_TEST_MARKER").map(String::as_str),
+        Some("overlay")
+    );
+
+    // A later enroll overwrites the same field; the read sees the last write.
+    entry.start_priority = 12;
+    store::put_catalog_entry(&conn, &entry).await.unwrap();
+    let overlay = store::load_catalog_overlay(&conn).await.unwrap();
+    assert_eq!(overlay.get(&svc).map(|e| e.start_priority), Some(12));
+
+    // Clean up the test field so the running fleet never sees it.
+    {
+        use glide::AsyncCommands as _;
+        let _: Result<i64, _> = conn
+            .hdel(store::CATALOG_HASH_KEY, &entry.service_type)
+            .await;
+    }
+    let overlay = store::load_catalog_overlay(&conn).await.unwrap();
+    assert!(
+        !overlay.contains_key(&svc),
+        "the deleted overlay entry must not reappear"
+    );
+}

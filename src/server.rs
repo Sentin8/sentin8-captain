@@ -34,7 +34,7 @@ use crate::store;
 
 /// Serve it.
 pub async fn serve(
-    config: CaptainConfig,
+    mut config: CaptainConfig,
     addr: String,
     _tls: sentin8::tls::Sentin8Tls,
 ) -> anyhow::Result<()> {
@@ -161,6 +161,42 @@ pub async fn serve(
         &policy_engine,
     )
     .await?;
+
+    // ── The durable enrollment catalog overlay ────────────────────────
+    // Registration state is not boot state: `vertical enroll` merges a
+    // vertical into the running captain through `merge-catalog`, and that
+    // merge is persisted to `captain:catalog`. The supervisor process is
+    // replaced on every `upgrade-self` (zero-downtime) and on every
+    // restart, so the merged entries must be re-applied here - without
+    // this the successor booted with the platform catalog only, the merged
+    // vertical's label map vanished, and `captain start <service>` failed
+    // `service not in catalog` for a service that was still serving.
+    // The built-in catalog stays the base layer; the overlay wins per
+    // service_type (it is a later, explicit registration).
+    let mut catalog = config.catalog.clone();
+    match store::load_catalog_overlay(&conn).await {
+        Ok(overlay) => {
+            if !overlay.is_empty() {
+                tracing::info!(
+                    count = overlay.len(),
+                    "boot: merged the durable enrollment catalog overlay"
+                );
+                for (service_type, entry) in overlay {
+                    catalog.insert(service_type, entry);
+                }
+            }
+        }
+        Err(e) => tracing::warn!(
+            error = %e,
+            "boot: could not read the durable enrollment catalog - merged verticals \
+             are absent until the next `vertical enroll` (the platform catalog still serves)"
+        ),
+    }
+    config.catalog = catalog;
+    // The label map derived in `from_env` saw the boot catalog only. The
+    // overlay may have added vertical entries, so re-derive (and publish)
+    // from the merged catalog the captain is actually running with.
+    crate::config::refresh_platform_labels(&config.catalog);
 
     let state = AppState {
         config: Arc::new(config.clone()),
