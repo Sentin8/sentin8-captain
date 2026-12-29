@@ -204,6 +204,18 @@ core-platform table (`sentin8_config::core_platform_service_for_label`)
 keeps boot-order resolution database-free for the platform's own leaves,
 and the live refresh keeps the vertical labels warm.
 
+**The enrollment catalog overlay is registration state.** `merge-catalog`
+writes the merged entries to HASH `captain:catalog` (field =
+service_type) and boot merges that overlay over `default_catalog` before
+`AppState` is built - the overlay wins per service_type. Both supervisor
+replacement paths (`upgrade-self` and `captain restart`) otherwise lose a
+vertical enrolled while the fleet ran: the successor boots with the
+platform catalog only, the label map is derived without the vertical, and
+`captain start <service>` answers `service not in catalog` for a service
+that is still serving. The overlay closes that: enrollment survives every
+restart, so registration is restart-free end to end (enroll → durable
+catalog → live label map → per-spawn stamp).
+
 ### 2.1 Captain as a registered service (policy hot-reload plane)
 
 Captain is a **starter** (builds and boots before any service) but it is
