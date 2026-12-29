@@ -453,6 +453,34 @@ inside one tick, after any in-flight upgrade's terminal phase lands. No
 operator action, no migration code: the registry is runtime state. The
 `sweep` log lines name the loser key it stopped for the audit trail.
 
+**Seam 7 - `start` on a running instance is a refusal, and a bind
+failure never unregisters a live holder.** `POST
+/v1/captain/services/{key}` with `action: "start"` on an instance whose
+row still points at a live pid spawned a SECOND process on the same
+port. The duplicate died `Address already in use` inside
+`STARTUP_FAIL_WINDOW_S`, and `reap_and_classify` then read its row by
+pid - but the registry key is `{ip}:{port}`, so the duplicate's row IS
+the healthy instance's row, and the classifier DELETED it. The healthy
+process kept serving untracked while the captain forgot it, and a
+singleton (acme) silently forked (observed live 2026-12-29 while
+re-deploying the TLS resolver fix). Two guards, both at the point of
+decision:
+
+1. `service_action` "start" refuses 409 when `pid_alive(inst.pid)` and
+   names `restart` / `stop` instead of spawning a duplicate.
+2. `reap_and_classify` consults the port's CURRENT holder
+   (`pid_on_port`) before touching a row. A different live pid on the
+   port means the row belongs to that holder: it is re-seated on the
+   live pid (Active, alert cleared) and the collision is logged.
+3. The same invariant is the singleton's: `default_catalog` pins acme
+   `singleton: true`, and the placement gate refuses a second instance
+   of a singleton on any machine (`placement_admits`).
+
+| Invariant | Statement |
+|---|---|
+| DUP-7 | `start` on an instance whose pid is alive is a 409; the verbs are `restart` or `stop` |
+| DUP-8 | `reap_and_classify` retires a row only when the dead child IS the port's current holder; a live holder keeps (and adopts) its row |
+
 ### 5.10.2b Self-heal must probe the PORT, not just the row
 
 **The defect** (verified live 2026-10-17, the 25-second kill-respawn
