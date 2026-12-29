@@ -180,6 +180,30 @@ the system of record, owned by sys, queried by sys.
 | BIN-4 | A missing key fails the instance's spawn with an error naming the service and the enroll fix |
 | BIN-5 | Upgrade re-reads the key; a new path lands on the next upgrade without a restart |
 
+**The platform label map is live catalog state, never a boot snapshot.**
+`SENTIN8_TLS_PLATFORM_LABELS` is *derived* from the catalog
+(`config::platform_labels`: one `label:service_type` pair per entry, the
+entry's `extra_env` `sentin8_subdomain` override when declared, the dash
+form of its service_type otherwise). It is re-derived whenever the live
+catalog changes (`merge-catalog` - what `vertical enroll` calls while the
+fleet runs) and stamped on **every** child at spawn
+(`config::current_platform_labels`), on both spawn branches. An entry
+merged after the captain booted therefore reaches its children, and any
+service's resolver answers the new label statically - no captain restart,
+no child restart. This is the same rule BIN-5 applies to binary paths,
+generalized: registration is the only writer of the fleet's shape, and a
+registration applied while the fleet runs must take effect without
+restarting the fleet.
+
+The map is an *optimization*, never a correctness gate: a label the map
+does not carry falls through to Sys's owner API (`GET
+/v1/resolve/hostname`, `sentin8-tls` `context.rs` step 3), so a child
+spawned before a merge still resolves the new label - one owner-API call
+instead of zero. The two halves are complementary: the closed
+core-platform table (`sentin8_config::core_platform_service_for_label`)
+keeps boot-order resolution database-free for the platform's own leaves,
+and the live refresh keeps the vertical labels warm.
+
 ### 2.1 Captain as a registered service (policy hot-reload plane)
 
 Captain is a **starter** (builds and boots before any service) but it is

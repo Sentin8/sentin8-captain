@@ -1664,6 +1664,24 @@ pub async fn merge_catalog(
 
     tracing::info!(services = added.len(), "merge-catalog: merged entries");
 
+    // Keep the platform-plane label map in step with the LIVE catalog: the
+    // children spawned after this enroll must resolve the newly registered
+    // vertical labels statically. Without this the map stays the boot-time
+    // snapshot and every newly enrolled vertical's ops hostname would need
+    // a captain restart - registration is restart-free.
+    {
+        let catalog = state.live_catalog.read().unwrap();
+        crate::config::refresh_platform_labels(&catalog);
+        let joined = crate::config::platform_labels(&catalog);
+        // SAFETY: the map is also written to the process env so children
+        // spawned through the `std::env::var` fallback path see it.
+        std::env::set_var("SENTIN8_TLS_PLATFORM_LABELS", &joined);
+        tracing::info!(
+            count = catalog.len(),
+            "merge-catalog: refreshed SENTIN8_TLS_PLATFORM_LABELS"
+        );
+    }
+
     Ok(Json(serde_json::json!({
         "merged_services": added,
     })))

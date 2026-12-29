@@ -426,6 +426,13 @@ impl ServiceCatalogEntry {
                     cmd.env(key, val);
                 }
             }
+            // The platform-plane label map is LIVE state, not boot state:
+            // stamp the current derivation so a vertical enrolled after the
+            // captain started reaches this child (registration is
+            // restart-free).
+            if let Some(labels) = crate::config::current_platform_labels() {
+                cmd.env("SENTIN8_TLS_PLATFORM_LABELS", labels);
+            }
             // Bootstrap enrollment claim (design §3.2): the captain-brokered,
             // time-boxed secret closes the first-boot chicken-and-egg. A
             // child never holds the raw secret - it holds a CLAIM valid only
@@ -617,6 +624,12 @@ impl ServiceCatalogEntry {
             if let Ok(val) = std::env::var(key) {
                 cmd.env(key, val);
             }
+        }
+        // The platform-plane label map is LIVE state, not boot state: stamp
+        // the current derivation so a vertical enrolled after the captain
+        // started reaches this child (registration is restart-free).
+        if let Some(labels) = crate::config::current_platform_labels() {
+            cmd.env("SENTIN8_TLS_PLATFORM_LABELS", labels);
         }
 
         // Bootstrap enrollment claim (design §3.2) - see the full rationale

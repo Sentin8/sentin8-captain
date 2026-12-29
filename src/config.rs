@@ -216,24 +216,14 @@ impl CaptainConfig {
         // vertical subdomains ride this map). Labels: platform services
         // use their leaf; catalog entries may override via `extra_env`
         // `sentin8_subdomain`.
-        let labels: Vec<String> = catalog
-            .values()
-            .map(|e| {
-                let sub = e
-                    .extra_env
-                    .get("sentin8_subdomain")
-                    .cloned()
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| sentin8::config::service_dash_form(&e.service_type));
-                format!("{sub}:{}", e.service_type)
-            })
-            .collect();
-        if !labels.is_empty() {
-            let joined = labels.join(",");
+        let joined = platform_labels(&catalog);
+        if !joined.is_empty() {
             // SAFETY: config-load path, single-threaded boot window.
-            std::env::set_var("SENTIN8_TLS_PLATFORM_LABELS", joined);
+            std::env::set_var("SENTIN8_TLS_PLATFORM_LABELS", &joined);
+            publish_platform_labels(&joined);
+            let count = joined.matches(',').count() + 1;
             tracing::info!(
-                count = labels.len(),
+                count,
                 "derived SENTIN8_TLS_PLATFORM_LABELS from the runtime catalog"
             );
         }
@@ -334,6 +324,79 @@ impl CaptainConfig {
 /// Canonicalization delegates to `sentin8::config::canonical_service_type`.
 fn normalize_service_type(token: &str) -> String {
     sentin8::config::canonical_service_type(token)
+}
+
+/// Derive the platform-plane hostname label map
+/// (`SENTIN8_TLS_PLATFORM_LABELS`) from a service catalog: one
+/// `label:service_type` pair per entry, where the label is the entry's
+/// `extra_env` `sentin8_subdomain` override when declared and the dash form
+/// of its service_type otherwise (`sentin8:auth` → `sentin8-auth`,
+/// `lend8:accounts` → `lend8-accounts`).
+///
+/// Pure so the map can be re-derived any time from the LIVE catalog, not
+/// only at boot: a vertical enrolled after captain started must reach the
+/// children spawned afterwards without a captain restart (registration is
+/// restart-free). The map is an optimization - every resolver still falls
+/// through to Sys on a miss - so a stale copy is only a cost, never a
+/// correctness gap.
+pub fn platform_labels(catalog: &HashMap<String, ServiceCatalogEntry>) -> String {
+    catalog
+        .values()
+        .map(|e| {
+            let sub = e
+                .extra_env
+                .get("sentin8_subdomain")
+                .cloned()
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| sentin8::config::service_dash_form(&e.service_type));
+            format!("{sub}:{}", e.service_type)
+        })
+        .collect::<Vec<String>>()
+        .join(",")
+}
+
+/// The live platform-label map (`SENTIN8_TLS_PLATFORM_LABELS`) for the
+/// catalog as it stands RIGHT NOW.
+///
+/// Captain re-derives this whenever the live catalog changes (a
+/// `merge-catalog` from `vertical enroll`) and stamps it on every child it
+/// spawns, so the map is never a boot-time-only snapshot: a vertical
+/// enrolled while the fleet runs reaches the next spawned child with no
+/// captain restart (registration is restart-free; the boot value is only
+/// the first answer).
+pub static LIVE_PLATFORM_LABELS: std::sync::OnceLock<std::sync::RwLock<String>> =
+    std::sync::OnceLock::new();
+
+/// Store a freshly derived label map for the next spawn.
+pub fn publish_platform_labels(joined: &str) {
+    let lock = LIVE_PLATFORM_LABELS.get_or_init(|| std::sync::RwLock::new(String::new()));
+    if let Ok(mut guard) = lock.write() {
+        *guard = joined.to_string();
+    }
+}
+
+/// The label map to stamp on a child: the live one when a catalog change
+/// published it, else the process environment the captain booted with.
+pub fn current_platform_labels() -> Option<String> {
+    if let Some(lock) = LIVE_PLATFORM_LABELS.get() {
+        if let Ok(guard) = lock.read() {
+            if !guard.is_empty() {
+                return Some(guard.clone());
+            }
+        }
+    }
+    std::env::var("SENTIN8_TLS_PLATFORM_LABELS")
+        .ok()
+        .filter(|s| !s.is_empty())
+}
+
+/// Re-derive the live label map from a catalog. Called at boot and on every
+/// live catalog change.
+pub fn refresh_platform_labels(catalog: &HashMap<String, ServiceCatalogEntry>) {
+    let joined = platform_labels(catalog);
+    if !joined.is_empty() {
+        publish_platform_labels(&joined);
+    }
 }
 
 /// The default Sentin8 service catalog.
@@ -623,5 +686,59 @@ mod tests {
         // Same start tier as the other platform middleware services.
         let stat = cat.get("sentin8:stat").expect("stat catalogued");
         assert_eq!(push.start_priority, stat.start_priority);
+    }
+
+    /// The platform label map is derived from the catalog, and a catalog
+    /// changed AFTER boot (a live `vertical enroll` merging a new vertical)
+    /// re-derives it - so a vertical enrolled while the fleet runs reaches
+    /// the next spawned child with no captain restart.
+    ///
+    /// The defect this pins: the map was computed once in `from_env` and
+    /// never refreshed; `merge_catalog` updated `live_catalog` alone, so
+    /// the new vertical's `{service}.ops.sys.{domain}` label was unknown to
+    /// every child spawned afterwards and its ACME order was refused 403.
+    #[test]
+    fn platform_label_map_is_live_not_a_boot_snapshot() {
+        let mut catalog = default_catalog();
+        let before = platform_labels(&catalog);
+        // Platform leaves ride the map under their dash form.
+        assert!(
+            before.split(',').any(|p| p == "sentin8-auth:sentin8:auth"),
+            "the built-in catalog must contribute the auth leaf, got: {before}"
+        );
+        assert!(!before.contains("lend8:accounts"));
+
+        // A live enroll merges a vertical entry into the live catalog.
+        let mut entry = catalog
+            .get("sentin8:auth")
+            .expect("baseline entry")
+            .clone();
+        entry.service_type = "lend8:accounts".to_string();
+        entry.binary = "lend8-accounts".to_string();
+        catalog.insert(entry.service_type.clone(), entry);
+
+        refresh_platform_labels(&catalog);
+        let after = platform_labels(&catalog);
+        assert!(
+            after.split(',').any(|p| p == "lend8-accounts:lend8:accounts"),
+            "the merged vertical must reach the label map, got: {after}"
+        );
+        assert_eq!(
+            current_platform_labels().as_deref(),
+            Some(after.as_str()),
+            "the live map is what a spawn stamps, not the boot env"
+        );
+
+        // An entry may override its subdomain; the map honours it.
+        let mut custom = catalog.get("lend8:accounts").expect("merged").clone();
+        custom
+            .extra_env
+            .insert("sentin8_subdomain".into(), "accounts".into());
+        catalog.insert(custom.service_type.clone(), custom);
+        assert!(
+            platform_labels(&catalog)
+                .split(',')
+                .any(|p| p == "accounts:lend8:accounts")
+        );
     }
 }
