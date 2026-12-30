@@ -111,6 +111,10 @@ pub fn spawn(
     // slow last-resort respawn for services parked at
     // give-up (the alert stays raised; Active clears it).
     spawn_last_resort_respawner(conn.clone(), config.clone(), live_catalog.clone());
+    // Registry freshness keep-alive (DESIGN §5.10.5): re-stamp confirmed
+    // healthy Active rows on a short timer so a long / stalled sweep can never
+    // age the registry past the consumers' 30s freshness gate.
+    spawn_freshness_heartbeat(conn.clone(), config.clone());
 
     tokio::spawn(async move {
         let tick = Duration::from_secs(config.monitor_tick_s.max(1));
@@ -767,6 +771,71 @@ unsafe fn kill_signal(pid: u32, sig: i32) -> i32 {
 
 /// Spawn a background task that subscribes to `stat:rollups:day` on
 /// Valkey and updates both API call counts and error/warning counts on
+/// Registry freshness keep-alive (captain DESIGN §5.10.5).
+///
+/// The consumer contract: `sentin8-proxy`'s `backend_registry` and the SDK's
+/// service discovery both drop an instance whose `last_health_check` is
+/// `>= 30s` old (`HEALTH_FRESHNESS_S`). The monitor sweep is sequential and a
+/// single unresponsive probe costs `HEALTH_TIMEOUT_MS` x its retry-once (up to
+/// 30s), so one bad instance aged every other row past that gate: the proxy
+/// saw zero Active instances, refused every connection for the service -
+/// including the acme traffic the bad instance was itself waiting on for its
+/// on-demand cert - and the outage sustained itself.
+///
+/// This task is the producer-side fix: on a short interval (well inside the
+/// freshness window) it re-stamps the rows the monitor has already confirmed
+/// healthy in the CURRENT state. A keep-alive only - it never probes, never
+/// changes `status`, and skips rows whose status is no longer `Active`;
+/// `store::refresh_last_health_check` re-reads each row before writing, so a
+/// row deleted or moved by a stop / upgrade / give-up is never resurrected.
+fn spawn_freshness_heartbeat(conn: glide::GlideClient, config: CaptainConfig) {
+    let interval_s = config.health_heartbeat_s.max(1);
+    tokio::spawn(async move {
+        let interval = Duration::from_secs(interval_s);
+        loop {
+            tokio::time::sleep(interval).await;
+            if SHUTTING_DOWN.load(Ordering::SeqCst) {
+                return;
+            }
+            heartbeat_once(&conn).await;
+        }
+    });
+}
+
+/// One heartbeat pass: re-stamp every Active row the monitor has confirmed.
+///
+/// Separated from the loop so the pass is testable against a real registry.
+pub async fn heartbeat_once(conn: &glide::GlideClient) {
+    let Ok(instances) = store::list_all(conn).await else {
+        return;
+    };
+    for inst in instances {
+        if !heartbeat_eligible(&inst) {
+            continue;
+        }
+        if let Ok(true) = store::refresh_last_health_check(conn, &inst.service_type, &inst.key).await
+        {
+            tracing::debug!(
+                service = %inst.service_type,
+                key = %inst.key,
+                "monitor: freshness heartbeat re-stamped an active row"
+            );
+        }
+    }
+}
+
+/// Whether a snapshot row is a heartbeat candidate (pure seam).
+///
+/// Only a row the monitor has ALREADY confirmed healthy is a candidate: it
+/// must be `Active`, point at a live pid, and carry a health stamp (a row with
+/// no stamp has never been probed healthy). Anything else - `Starting`,
+/// `Stopped`, `Killed`, `BindFailed`, a drained `Inactive` - keeps its own
+/// stamp and ages out of the consumers' view exactly as before, so the
+/// heartbeat can never keep a non-serving row in the load balancer.
+pub fn heartbeat_eligible(inst: &store::ServiceInstance) -> bool {
+    inst.status == "Active" && inst.pid != 0 && inst.last_health_check.is_some()
+}
+
 /// service instances.
 ///
 /// Stat's embedded worker aggregates raw metrics from services into

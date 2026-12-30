@@ -167,6 +167,7 @@ fn cert_grace_config_defaults_pinned() {
         boot_allow: None,
         start_concurrency: 1,
         monitor_tick_s: 3,
+        health_heartbeat_s: 5,
         health_probe_failures: 3,
         cooldown_reset_s: 300,
         cert_grace_s: 120,
@@ -184,6 +185,10 @@ fn cert_grace_config_defaults_pinned() {
     };
     assert_eq!(config.cert_grace_s, 120);
     assert_eq!(config.last_resort_respawn_s, 300);
+    assert!(
+        config.health_heartbeat_s < 30,
+        "the keep-alive interval must stay inside the consumers' 30s freshness gate"
+    );
 }
 
 // ── Supervisor: bind-failure startup window (CAPT-10b) ──────────────────
@@ -593,6 +598,97 @@ fn parallel_upgrades_get_distinct_ports() {
     );
 }
 
+/// The reservation's NX reply must be decoded, not discarded.
+///
+/// Regression: `reserve_free_port` wrote `let acquired: Option<()> =
+/// glide::cmd("SET")...query_async(conn).await.ok();`. That annotation binds
+/// the command's REPLY type `RV` to the unit type, and glide's
+/// `FromValkeyValue for ()` accepts EVERY reply including nil - so `.ok()`
+/// was `Some(())` for a lost NX too, `acquired.is_some()` was always true,
+/// and a port another upgrade had already reserved was handed out again.
+/// Observed live: five of six parallel real8 upgrades spawned on 8044, four
+/// died binding, and the bind-failed re-seat aliased all four rows onto the
+/// live holder's pid. The reply type must distinguish nil (lost the NX) from
+/// "OK" (won it).
+#[test]
+fn port_reservation_reply_distinguishes_nil_from_ok() {
+    use glide::{FromValkeyValue, ValkeyValue};
+
+    // The fixed shape: the reply is `Option<String>`, so `.ok().flatten()`
+    // yields `Some("OK")` for a win and `None` for a lost NX.
+    let ok: Option<Option<String>> =
+        Some(Option::<String>::from_owned_valkey_value(ValkeyValue::SimpleString("OK".into())).expect("OK decodes"));
+    assert_eq!(
+        ok.flatten().as_deref(),
+        Some("OK"),
+        "a won reservation reads as acquired"
+    );
+
+    let lost: Option<Option<String>> =
+        Some(Option::<String>::from_owned_valkey_value(ValkeyValue::Nil).expect("nil decodes"));
+    assert!(
+        lost.flatten().is_none(),
+        "a nil reply (key already held) reads as NOT acquired"
+    );
+
+    // The trap: with the unit type as the reply type, a nil reply is still a
+    // successful `Ok(())`, so `.ok().is_some()` can never see a lost NX.
+    let unit_reply: Result<(), _> =
+        <() as FromValkeyValue>::from_owned_valkey_value(ValkeyValue::Nil);
+    assert!(
+        unit_reply.is_ok(),
+        "documents the trap: the unit reply type succeeds on nil, which is why \
+         `Option<()>` (RV = ()) could never detect a lost reservation"
+    );
+}
+
+// ── Monitor: registry freshness keep-alive (DESIGN §5.10.5) ────────────
+
+/// Only a confirmed-healthy Active row is a heartbeat candidate.
+///
+/// The stamp is a keep-alive, not a health assertion: carrying a non-Active
+/// row (Starting, Stopped, Killed, BindFailed, a drained Inactive) would keep
+/// it inside the proxy's backend list after it stopped serving. A row with no
+/// health stamp has never been probed healthy either.
+#[test]
+fn heartbeat_candidates_are_confirmed_active_rows_only() {
+    use sentin8_captain_server::monitor::heartbeat_eligible;
+
+    let active = sample_instance();
+    assert!(heartbeat_eligible(&active), "an Active, live, stamped row");
+
+    let mut starting = active.clone();
+    starting.status = "Starting".into();
+    assert!(!heartbeat_eligible(&starting), "Starting is not serving yet");
+
+    let mut stopped = active.clone();
+    stopped.status = "Stopped".into();
+    assert!(!heartbeat_eligible(&stopped));
+
+    let mut killed = active.clone();
+    killed.status = "Killed".into();
+    assert!(!heartbeat_eligible(&killed));
+
+    let mut bind_failed = active.clone();
+    bind_failed.status = "BindFailed".into();
+    assert!(!heartbeat_eligible(&bind_failed));
+
+    let mut inactive = active.clone();
+    inactive.status = "Inactive".into();
+    assert!(!heartbeat_eligible(&inactive), "a draining row must age out");
+
+    let mut dead_pid = active.clone();
+    dead_pid.pid = 0;
+    assert!(!heartbeat_eligible(&dead_pid), "a row with no live pid");
+
+    let mut never_probed = active.clone();
+    never_probed.last_health_check = None;
+    assert!(
+        !heartbeat_eligible(&never_probed),
+        "a row that was never probed healthy carries no keep-alive anchor"
+    );
+}
+
 // ── Provisioner: machine auto-provisioning decision seams ──
 //
 // Pure seams mirroring the scaler pattern (testing-strategy §3.1).
@@ -802,6 +898,7 @@ fn provision_bootstrap_command_shape() {
         boot_allow: None,
         start_concurrency: 8,
         monitor_tick_s: 3,
+        health_heartbeat_s: 5,
         health_probe_failures: 3,
         cooldown_reset_s: 300,
         cert_grace_s: 120,

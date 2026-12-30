@@ -353,6 +353,48 @@ pub async fn mark_inactive(
     set_status(conn, inst, "Inactive").await
 }
 
+/// Refresh one `Active` row's `last_health_check` WITHOUT re-probing.
+///
+/// The registry consumer contract: every reader (`sentin8-proxy`'s
+/// `backend_registry` and the SDK's service discovery) drops an instance whose
+/// `last_health_check` is `>= 30s` old (`HEALTH_FRESHNESS_S`). The monitor's
+/// sweep is SEQUENTIAL and a single unresponsive probe costs
+/// `HEALTH_TIMEOUT_MS` x its retry-once (up to 30s), so one bad instance used
+/// to age every other row past that gate - the proxy then saw ZERO Active
+/// instances for a service and refused every connection (`no Active instances
+/// for service - closing connection`), including the acme traffic the bad
+/// instance was waiting on for its cert (a self-sustaining routing outage).
+///
+/// The stamp is a KEEP-ALIVE, not a health assertion: the caller only passes
+/// rows the monitor has ALREADY confirmed healthy in the current state, and
+/// the write never changes `status` (a killed row is never revived). The
+/// write is silent (`upsert_metrics`, no `captain:changed` publish) for the
+/// same reason the per-tick metrics write is silent - a publish per instance
+/// per heartbeat is the ~20 msg/s fanout the registry design rejects.
+///
+/// Returns `false` when the row vanished or its status changed under the
+/// caller (stop / upgrade / give-up), so a stale snapshot never resurrects a
+/// deleted row.
+///
+/// # Errors
+/// Propagates the Valkey read/write error.
+pub async fn refresh_last_health_check(
+    conn: &glide::GlideClient,
+    service_type: &str,
+    key: &str,
+) -> Result<bool, glide::GlideError> {
+    let Some(live) = get_instance(conn, service_type, key).await? else {
+        return Ok(false);
+    };
+    if live.status != "Active" {
+        return Ok(false);
+    }
+    let mut target = live;
+    target.last_health_check = Some(chrono::Utc::now().timestamp());
+    upsert_metrics(conn, &target).await?;
+    Ok(true)
+}
+
 /// Update the 1-minute metric averages and `last_health_check`.
 /// Update metrics.
 pub async fn update_metrics(

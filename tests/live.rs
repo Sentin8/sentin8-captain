@@ -593,3 +593,84 @@ async fn enrollment_catalog_overlay_round_trips() {
         "the deleted overlay entry must not reappear"
     );
 }
+
+// ── Registry freshness keep-alive (DESIGN §5.10.5) ──────────────────────
+
+/// The heartbeat re-stamps a confirmed Active row and leaves every other
+/// state's stamp alone.
+///
+/// The consumer contract (proxy `backend_registry`, SDK service discovery) is
+/// `now - last_health_check < 30s`; the keep-alive exists so a stalled sweep
+/// (one unresponsive probe costs 15s x retry-once) can no longer age the rest
+/// of the registry out of the proxy's backend list. A non-Active row must keep
+/// aging, or a draining/failed instance would stay inside the load balancer.
+#[tokio::test]
+async fn freshness_heartbeat_stamps_active_rows_only() {
+    let Some(c) = conn().await else { return };
+    let conn = c;
+    let svc = mk_service_type();
+    let ip = mk_ip();
+    let stale = 1_700_000_000;
+
+    let mut active = on_ip(inst(&svc, 9531, "Active", 0), &ip);
+    active.last_health_check = Some(stale);
+    store::upsert_instance(&conn, &active).await.unwrap();
+
+    let mut starting = on_ip(inst(&svc, 9532, "Starting", 0), &ip);
+    starting.last_health_check = Some(stale);
+    store::upsert_instance(&conn, &starting).await.unwrap();
+
+    // One heartbeat pass over the whole registry.
+    monitor::heartbeat_once(&conn).await;
+
+    let listed = store::list_for_ip(&conn, &ip).await.unwrap();
+    let now = chrono::Utc::now().timestamp();
+
+    let refreshed = listed
+        .iter()
+        .find(|i| i.key == active.key)
+        .expect("the active row survives a heartbeat");
+    assert_eq!(refreshed.status, "Active", "the heartbeat never changes status");
+    let stamp = refreshed.last_health_check.expect("a stamp is present");
+    assert!(
+        now - stamp < 30,
+        "the keep-alive must re-stamp the active row inside the freshness gate (stamp age {}s)",
+        now - stamp
+    );
+
+    let untouched = listed
+        .iter()
+        .find(|i| i.key == starting.key)
+        .expect("the starting row is still present");
+    assert_eq!(
+        untouched.last_health_check,
+        Some(stale),
+        "a non-Active row keeps its own stamp and ages out of the consumers' view"
+    );
+
+    delete_by_key(&conn, &svc, &active.key).await;
+    delete_by_key(&conn, &svc, &starting.key).await;
+}
+
+/// A row that vanished (or moved out of Active under the caller) is never
+/// resurrected by the heartbeat's write.
+#[tokio::test]
+async fn freshness_heartbeat_never_revives_a_removed_row() {
+    let Some(c) = conn().await else { return };
+    let conn = c;
+    let svc = mk_service_type();
+    let ip = mk_ip();
+    let row = on_ip(inst(&svc, 9533, "Active", 0), &ip);
+    store::upsert_instance(&conn, &row).await.unwrap();
+    delete_by_key(&conn, &svc, &row.key).await;
+
+    let refreshed = store::refresh_last_health_check(&conn, &svc, &row.key)
+        .await
+        .unwrap();
+    assert!(
+        !refreshed,
+        "a deleted row must not be re-created by the keep-alive"
+    );
+    let listed = store::list_for_ip(&conn, &ip).await.unwrap();
+    assert!(!listed.iter().any(|i| i.key == row.key));
+}

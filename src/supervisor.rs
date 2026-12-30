@@ -141,29 +141,46 @@ async fn reap_and_classify(pid: u32) {
             // row, so the row read by pid is the LIVE holder's row too -
             // deleting it would orphan a healthy process (the registry
             // forgets it, a singleton silently forks). The port's current
-            // holder is the authority: when a DIFFERENT pid is listening on
-            // the port, that process IS the instance - re-seat the row on it
-            // (status Active, alert cleared) and report the collision. The
-            // row converges in this reap instead of waiting for the next
-            // monitor tick to adopt it.
+            // holder is the authority - but ONLY when that process IS this
+            // service: a collision between two DIFFERENT services (two
+            // parallel upgrades handed the same port) left the loser's row
+            // aliased onto the winner's pid, so four rows claimed the one
+            // live process and the monitor then killed the healthy holder
+            // on the dead rows' behalf (observed live: real8 accounts/geo/
+            // mls/valuation all re-seated onto floorplan's pid). Confirm
+            // the holder's binary before adopting; a foreign holder leaves
+            // the row to the terminal BindFailed path below.
             let holder = crate::server::pid_on_port(port);
+            let expected_binary = crate::server::expected_binary_for(&service, None);
             if let Some(live_pid) = holder.filter(|p| *p != pid) {
-                let mut adopted = inst.clone();
-                adopted.pid = live_pid;
-                adopted.status = "Active".into();
-                adopted.last_health_check = Some(chrono::Utc::now().timestamp());
-                let _ = store::upsert_instance(&conn, &adopted).await;
-                let _ = store::clear_alert(&conn, &service).await;
+                if crate::server::is_expected_binary(live_pid, &expected_binary) {
+                    let mut adopted = inst.clone();
+                    adopted.pid = live_pid;
+                    adopted.status = "Active".into();
+                    adopted.last_health_check = Some(chrono::Utc::now().timestamp());
+                    let _ = store::upsert_instance(&conn, &adopted).await;
+                    let _ = store::clear_alert(&conn, &service).await;
+                    tracing::error!(
+                        service = %service,
+                        ip = %ip,
+                        port,
+                        pid,
+                        live_pid,
+                        "captain.service.bind_failed: duplicate spawn collided with a live \
+                         holder - the tracked row is re-seated on the holder, no duplicate"
+                    );
+                    return;
+                }
                 tracing::error!(
                     service = %service,
                     ip = %ip,
                     port,
                     pid,
                     live_pid,
-                    "captain.service.bind_failed: duplicate spawn collided with a live \
-                     holder - the tracked row is re-seated on the holder, no duplicate"
+                    expected_binary = %expected_binary,
+                    "captain.service.bind_failed: port is held by a DIFFERENT service - \
+                     not re-seating the row on a foreign holder"
                 );
-                return;
             }
             let mut dead = inst.clone();
             dead.status = "BindFailed".into();

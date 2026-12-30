@@ -368,8 +368,17 @@ pub async fn reserve_free_port(
             continue;
         }
         // Atomic acquire - concurrent upgrades cannot take the same port.
+        //
+        // The reply type is `Option<String>` (`Some("OK")` when this caller
+        // won the NX, `None` when the key already exists - Valkey replies
+        // nil). Do NOT annotate the `.ok()` result as `Option<()>`: that
+        // makes the command deserialize as the unit type, whose
+        // `FromValkeyValue` impl accepts EVERY reply including nil, so the
+        // acquire looked successful for a port another upgrade already
+        // reserved and parallel upgrades were handed the SAME port
+        // (observed live: five of six real8 upgrades spawned on 8044).
         let key = format!("captain:port:reserve:{}:{}", local_ip, port);
-        let acquired: Option<()> = glide::cmd("SET")
+        let acquired: Option<String> = glide::cmd("SET")
             .arg(&key)
             .arg("1")
             .arg("NX")
@@ -377,7 +386,8 @@ pub async fn reserve_free_port(
             .arg(PORT_RESERVE_TTL_S)
             .query_async(conn)
             .await
-            .ok();
+            .ok()
+            .flatten();
         if acquired.is_some() {
             return Some(port);
         }

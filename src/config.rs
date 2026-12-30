@@ -51,6 +51,12 @@ pub struct CaptainConfig {
     /// Monitor loop tick interval (default 3s).
     /// The monitor tick s.
     pub monitor_tick_s: u64,
+    /// Registry freshness keep-alive interval (default 5s) - MUST stay well
+    /// inside the consumers' 30s `HEALTH_FRESHNESS_S` gate: the monitor's
+    /// sequential sweep can be stalled by one unresponsive probe (15s timeout
+    /// x retry-once), and a keep-alive stamp is what prevents every other row
+    /// from aging out of the proxy's backend list (captain DESIGN §5.10.5).
+    pub health_heartbeat_s: u64,
     /// Health probe failure threshold before a live process is killed
     /// and restarted (default 3 ticks).
     /// The health probe failures.
@@ -246,6 +252,10 @@ impl CaptainConfig {
                 .ok()
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(3),
+            health_heartbeat_s: env::var("SENTIN8_CAPTAIN_HEALTH_HEARTBEAT_S")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(5),
             health_probe_failures: env::var("SENTIN8_CAPTAIN_HEALTH_PROBE_FAILURES")
                 .ok()
                 .and_then(|s| s.parse().ok())

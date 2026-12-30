@@ -492,6 +492,8 @@ decision:
 |---|---|
 | DUP-7 | `start` on an instance whose pid is alive is a 409; the verbs are `restart` or `stop` |
 | DUP-8 | `reap_and_classify` retires a row only when the dead child IS the port's current holder; a live holder keeps (and adopts) its row |
+| DUP-9 | `reap_and_classify` adopts a live holder ONLY when that process's binary is the row's expected service binary (`expected_binary_for` + `is_expected_binary`); a foreign holder is a collision, logged and left to the terminal `BindFailed` path - never aliased onto a healthy process of another service (PORTRESERVE-1/BINDSEAT-1: a lost NX handed four real8 upgrades the same port and the alias then let four rows claim the live floorplan pid) |
+| DUP-10 | `scaler::reserve_free_port` decodes the `SET ... NX EX` reply as `Option<String>` (`Some("OK")` won, `None` lost); typing the reply as the unit type makes nil decode as success and the reservation never blocks |
 
 ### 5.10.2b Self-heal must probe the PORT, not just the row
 
@@ -649,6 +651,62 @@ sequenceDiagram
     AC-->>SVC: cert lands
     MON->>SVC: probe 2xx → Active
 ```
+
+### 5.10.5 Registry freshness keep-alive (the consumers' 30s gate)
+
+Every consumer of the `captain:svc:*` registry drops an instance whose
+`last_health_check` is `>= 30s` old: `sentin8-proxy`'s `backend_registry`
+(`HEALTH_FRESHNESS_S`, 30) and the SDK's service discovery (same constant).
+That gate is a consumer invariant, not a captain one - so the producer has to
+keep the registry inside it.
+
+The monitor sweep is SEQUENTIAL, and a single unresponsive probe costs
+`HEALTH_TIMEOUT_MS` (15000) x its retry-once - up to 30s. One bad instance
+therefore aged every other row past the gate: the proxy saw **zero** Active
+instances for the service and refused every connection (`no Active instances
+for service - closing connection`). Measured live 2026-12-29: tick span ~34s
+against the 30s gate, with the worst case sustained while one service waited
+on its own on-demand TLS leaf - the cert fetch rides the same proxy, so the
+outage sustained itself (a fresh tenant's `chain8-node` leaf could never mint).
+
+- **Fix (producer side)**: a `health_heartbeat_s` task (env
+  `SENTIN8_CAPTAIN_HEALTH_HEARTBEAT_S`, default 5, well inside 30) re-stamps
+  the rows the monitor has ALREADY confirmed healthy in the current state.
+  The sweep keeps its own cadence and still owns every status change; the
+  heartbeat only keeps the freshness anchor from aging while a sweep runs.
+- **Scope**: only `Active`, live-pid, already-stamped rows are candidates
+  (`monitor::heartbeat_eligible`, pure seam). `Starting`, `Stopped`, `Killed`,
+  `BindFailed` and a drained `Inactive` keep their own stamp and age out of
+  the consumers' view exactly as before - a keep-alive must never keep a
+  non-serving row in the load balancer.
+- **Never resurrects**: `store::refresh_last_health_check` re-reads the row
+  before writing and returns without writing when the row vanished or its
+  status is no longer `Active` (a stop / upgrade / give-up under the caller).
+- **Silent write**: the stamp rides `upsert_metrics` (no `captain:changed`
+  publish) for the same reason the per-tick metrics write does - a publish
+  per instance per heartbeat is the ~20 msg/s fanout the registry design
+  rejects.
+- **Tests**: `tests/integration.rs::heartbeat_candidates_are_confirmed_active_rows_only`
+  pins the candidate seam; `tests/live.rs::freshness_heartbeat_stamps_active_rows_only`
+  and `..::freshness_heartbeat_never_revives_a_removed_row` exercise the pass
+  against a real registry; the defaults test pins the interval inside the
+  freshness gate.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant HB as freshness heartbeat (5s)
+    participant REG as captain:svc:* (Valkey)
+    participant PX as sentin8:proxy backend_registry
+    participant MON as monitor sweep (sequential)
+    MON->>REG: probe A -> 15s timeout -> 15s retry (one bad instance)
+    HB->>REG: re-stamp every confirmed Active row (fresh < 30s)
+    PX->>REG: read backend lists
+    Note over PX: rows stay fresh -> 0 "no Active instances" gaps
+    MON->>REG: sweep finishes, stamp + metrics as before
+```
+
+---
 
 ---
 
